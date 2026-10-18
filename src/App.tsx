@@ -1,0 +1,197 @@
+import React, { useEffect, useState } from 'react';
+import { Terminal, Cpu, Workflow, Timer, History, Settings, Shield } from 'lucide-react';
+import { TerminalCockpit } from './components/TerminalCockpit.js';
+import { PipelineRunner } from './components/PipelineRunner.js';
+import { QuotaRadar } from './components/QuotaRadar.js';
+import { RunHistory } from './components/RunHistory.js';
+import { ProfilesModal } from './components/ProfilesModal.js';
+import type { AgentProfile, AgentSession } from './types/index.js';
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<'cockpit' | 'pipelines' | 'quotas' | 'history'>('cockpit');
+  const [profiles, setProfiles] = useState<AgentProfile[]>([]);
+  const [sessions, setSessions] = useState<AgentSession[]>([]);
+  const [isProfilesOpen, setIsProfilesOpen] = useState(false);
+
+  // Load profiles on mount
+  const refreshProfiles = async () => {
+    try {
+      const data = await (window as any).electronAPI?.getProfiles();
+      if (data && data.length > 0) {
+        setProfiles(data);
+      }
+    } catch (err) {
+      console.warn('Could not load profiles:', err);
+    }
+  };
+
+  useEffect(() => {
+    refreshProfiles();
+  }, []);
+
+  // Launch initial session on boot if none active
+  useEffect(() => {
+    if (profiles.length > 0 && sessions.length === 0) {
+      handleAddSession(profiles[0].id);
+    }
+  }, [profiles]);
+
+  const handleAddSession = async (profileId: string) => {
+    const profile = profiles.find((p) => p.id === profileId);
+    if (!profile) return;
+
+    const sessionId = `session-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const newSession: AgentSession = {
+      id: sessionId,
+      profileId: profile.id,
+      name: `${profile.name} #${sessions.length + 1}`,
+      status: 'starting',
+      startedAt: Date.now(),
+      lastOutputAt: Date.now(),
+    };
+
+    setSessions((prev) => [...prev, newSession]);
+
+    try {
+      await (window as any).electronAPI?.createSession({
+        id: sessionId,
+        profileId: profile.id,
+      });
+      newSession.status = 'idle';
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? newSession : s)));
+    } catch (err) {
+      console.error('Failed to create session:', err);
+    }
+  };
+
+  const handleCloseSession = (sessionId: string) => {
+    (window as any).electronAPI?.killSession(sessionId);
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  };
+
+  const handleBroadcast = (sessionIds: string[], text: string) => {
+    for (const id of sessionIds) {
+      (window as any).electronAPI?.writeSession(id, `${text}\r`);
+    }
+  };
+
+  const handleSaveProfile = async (profile: AgentProfile) => {
+    await (window as any).electronAPI?.saveProfile(profile);
+    await refreshProfiles();
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    await (window as any).electronAPI?.deleteProfile(id);
+    await refreshProfiles();
+  };
+
+  return (
+    <div className="flex flex-col h-screen w-screen bg-cyber-950 text-slate-100 select-none">
+      {/* Titlebar & Top Navigation Strip */}
+      <header className="flex items-center justify-between px-4 h-11 bg-[#06080d] border-b border-cyber-800 select-none drag-region">
+        {/* Brand */}
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded bg-gradient-to-tr from-cyber-accent to-cyber-neon flex items-center justify-center shadow-[0_0_10px_rgba(0,240,255,0.4)]">
+            <Cpu className="w-3.5 h-3.5 text-cyber-950 font-bold" />
+          </div>
+          <span className="font-bold text-sm tracking-wide text-slate-100">
+            Agent <span className="text-cyber-accent font-extrabold">Orchestrator</span>
+          </span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-800 text-slate-400 font-mono">
+            v1.0
+          </span>
+        </div>
+
+        {/* Center Navigation Tabs */}
+        <nav className="flex items-center gap-1 bg-cyber-900/80 p-0.5 rounded-lg border border-cyber-800 text-xs no-drag">
+          <button
+            onClick={() => setActiveTab('cockpit')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded transition ${
+              activeTab === 'cockpit'
+                ? 'bg-cyber-800 text-cyber-accent font-semibold shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5" />
+            <span>Terminal Cockpit</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('pipelines')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded transition ${
+              activeTab === 'pipelines'
+                ? 'bg-cyber-800 text-cyber-accent font-semibold shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Workflow className="w-3.5 h-3.5" />
+            <span>Pipelines</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('quotas')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded transition ${
+              activeTab === 'quotas'
+                ? 'bg-cyber-800 text-cyber-accent font-semibold shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Timer className="w-3.5 h-3.5" />
+            <span>Quota Radar</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded transition ${
+              activeTab === 'history'
+                ? 'bg-cyber-800 text-cyber-accent font-semibold shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Run History</span>
+          </button>
+        </nav>
+
+        {/* Right Action Buttons */}
+        <div className="flex items-center gap-2 no-drag pr-24">
+          <button
+            onClick={() => setIsProfilesOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyber-850 hover:bg-cyber-800 border border-cyber-700/60 text-xs text-slate-300 hover:text-cyber-accent transition"
+          >
+            <Shield className="w-3.5 h-3.5 text-cyber-accent" />
+            <span>Profiles ({profiles.length})</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main View Area */}
+      <main className="flex-1 overflow-hidden flex flex-col">
+        {activeTab === 'cockpit' && (
+          <TerminalCockpit
+            profiles={profiles}
+            sessions={sessions}
+            onAddSession={handleAddSession}
+            onCloseSession={handleCloseSession}
+            onBroadcast={handleBroadcast}
+          />
+        )}
+
+        {activeTab === 'pipelines' && <PipelineRunner profiles={profiles} />}
+
+        {activeTab === 'quotas' && <QuotaRadar />}
+
+        {activeTab === 'history' && <RunHistory />}
+      </main>
+
+      {/* Profiles & Sandbox Settings Modal */}
+      <ProfilesModal
+        profiles={profiles}
+        isOpen={isProfilesOpen}
+        onClose={() => setIsProfilesOpen(false)}
+        onSaveProfile={handleSaveProfile}
+        onDeleteProfile={handleDeleteProfile}
+      />
+    </div>
+  );
+}

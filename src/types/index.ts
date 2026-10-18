@@ -1,0 +1,61 @@
+export type AgentType = 'claude' | 'codex' | 'gemini' | 'grok' | 'custom' | 'shell';
+
+export interface AgentProfile {
+  id: string;
+  name: string;
+  agentType: AgentType;
+  command: string; // e.g. "claude", "codex", "powershell.exe"
+  args?: string[];
+  configDir?: string; // Isolated config folder for multi-account sandboxing
+  quotaResetHours: number; // e.g. 5 for Claude
+  lastPingTimestamp?: number;
+  color: string;
+}
+
+export type SessionStatus = 'starting' | 'idle' | 'running' | 'settled' | 'exited';
+
+export interface AgentSession {
+  id: string;
+  profileId: string;
+  name: string;
+  status: SessionStatus;
+  startedAt: number;
+  lastOutputAt: number;
+}
+
+export interface PipelineStage {
+  id: string;
+  type: 'fan_out' | 'join_barrier' | 'synthesize';
+  title: string;
+  promptTemplate: string;
+  targetProfileIds?: string[]; // IDs of profiles to prompt
+  synthesizerProfileId?: string; // Profile that merges results
+  timeoutSeconds: number;
+  status?: 'pending' | 'running' | 'completed' | 'failed';
+  result?: string;
+}
+
+export interface Pipeline {
+  id: string;
+  name: string;
+  description: string;
+  stages: PipelineStage[];
+}
+
+export interface QuotaCountdown {
+  profileId: string;
+  profileName: string;
+  windowStart: number;
+  windowExpires: number;
+  remainingMs: number;
+  isPrewarmed: boolean;
+}
+
+export interface RunHistoryRecord {
+  id: string;
+  timestamp: number;
+  pipelineName: string;
+  status: 'success' | 'failed' | 'interrupted';
+  durationSeconds: number;
+  summary: string;
+}

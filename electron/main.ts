@@ -1,0 +1,131 @@
+import { app, BrowserWindow, ipcMain } from 'electron';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PTYManager } from './ptyManager.js';
+import { ProfileRouter } from './profileRouter.js';
+import { QuotaManager } from './quotaManager.js';
+import { PipelineEngine } from './pipelineEngine.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+let mainWindow: BrowserWindow | null = null;
+const ptyManager = new PTYManager();
+const profileRouter = new ProfileRouter();
+const quotaManager = new QuotaManager(profileRouter, ptyManager);
+const pipelineEngine = new PipelineEngine(ptyManager, profileRouter);
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 700,
+    backgroundColor: '#080b11',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#080b11',
+      symbolColor: '#94a3b8',
+      height: 38,
+    },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.mjs'),
+      sandbox: false,
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
+
+  // Forward PTY output events to renderer
+  ptyManager.on('data', ({ id, data }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('pty:data', { id, data });
+    }
+  });
+
+  ptyManager.on('exit', ({ id, exitCode }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('pty:exit', { id, exitCode });
+    }
+  });
+
+  // Forward Pipeline progress to renderer
+  pipelineEngine.on('stage:progress', (data) => {
+    mainWindow?.webContents.send('pipeline:progress', data);
+  });
+
+  pipelineEngine.on('pipeline:end', (record) => {
+    mainWindow?.webContents.send('pipeline:progress', { completed: true, record });
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    await mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    await mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+}
+
+// App lifecycle
+app.whenReady().then(async () => {
+  await profileRouter.init();
+  await quotaManager.init();
+
+  // IPC Handlers: PTY
+  ipcMain.handle('pty:create', async (_, { id, profileId, cols, rows }) => {
+    const profile = profileRouter.getProfiles().find((p) => p.id === profileId);
+    if (!profile) return false;
+
+    quotaManager.recordUsage(profileId);
+    const env = await profileRouter.getSandboxedEnv(profileId);
+
+    return ptyManager.createSession({
+      id,
+      command: profile.command,
+      args: profile.args,
+      cols,
+      rows,
+      env,
+    });
+  });
+
+  ipcMain.on('pty:write', (_, { id, data }) => {
+    ptyManager.write(id, data);
+  });
+
+  ipcMain.on('pty:resize', (_, { id, cols, rows }) => {
+    ptyManager.resize(id, cols, rows);
+  });
+
+  ipcMain.on('pty:kill', (_, { id }) => {
+    ptyManager.killSession(id);
+  });
+
+  // IPC Handlers: Profiles
+  ipcMain.handle('profiles:get', () => profileRouter.getProfiles());
+  ipcMain.handle('profiles:save', (_, profile) => profileRouter.saveProfile(profile));
+  ipcMain.handle('profiles:delete', (_, id) => profileRouter.deleteProfile(id));
+
+  // IPC Handlers: Quotas
+  ipcMain.handle('quota:get', () => quotaManager.getQuotaCountdowns());
+  ipcMain.handle('quota:prewarm', (_, profileId) => quotaManager.prewarmProfile(profileId));
+
+  // IPC Handlers: Pipelines
+  ipcMain.handle('pipeline:run', (_, pipeline) => pipelineEngine.runPipeline(pipeline));
+  ipcMain.handle('pipeline:history', () => pipelineEngine.getHistory());
+
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  ptyManager.killAll();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('before-quit', () => {
+  ptyManager.killAll();
+});

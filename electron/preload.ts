@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { AgentProfile, Pipeline } from '../src/types/index.js';
+
+export interface ElectronAPI {
+  // PTY
+  createSession: (options: { id: string; profileId: string; cols?: number; rows?: number }) => Promise<boolean>;
+  writeSession: (id: string, data: string) => void;
+  resizeSession: (id: string, cols: number, rows: number) => void;
+  killSession: (id: string) => void;
+  onSessionData: (callback: (event: { id: string; data: string }) => void) => () => void;
+  onSessionExit: (callback: (event: { id: string; exitCode: number }) => void) => () => void;
+
+  // Profiles
+  getProfiles: () => Promise<AgentProfile[]>;
+  saveProfile: (profile: AgentProfile) => Promise<void>;
+  deleteProfile: (id: string) => Promise<void>;
+
+  // Quotas & Scheduling
+  getQuotaCountdowns: () => Promise<any[]>;
+  prewarmProfile: (profileId: string) => Promise<boolean>;
+
+  // Pipelines
+  runPipeline: (pipeline: Pipeline) => Promise<boolean>;
+  getRunHistory: () => Promise<any[]>;
+  onPipelineProgress: (callback: (data: any) => void) => () => void;
+}
+
+const api: ElectronAPI = {
+  createSession: (options) => ipcRenderer.invoke('pty:create', options),
+  writeSession: (id, data) => ipcRenderer.send('pty:write', { id, data }),
+  resizeSession: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),
+  killSession: (id) => ipcRenderer.send('pty:kill', { id }),
+
+  onSessionData: (callback) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('pty:data', handler);
+    return () => ipcRenderer.removeListener('pty:data', handler);
+  },
+
+  onSessionExit: (callback) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('pty:exit', handler);
+    return () => ipcRenderer.removeListener('pty:exit', handler);
+  },
+
+  getProfiles: () => ipcRenderer.invoke('profiles:get'),
+  saveProfile: (profile) => ipcRenderer.invoke('profiles:save', profile),
+  deleteProfile: (id) => ipcRenderer.invoke('profiles:delete', id),
+
+  getQuotaCountdowns: () => ipcRenderer.invoke('quota:get'),
+  prewarmProfile: (profileId) => ipcRenderer.invoke('quota:prewarm', profileId),
+
+  runPipeline: (pipeline) => ipcRenderer.invoke('pipeline:run', pipeline),
+  getRunHistory: () => ipcRenderer.invoke('pipeline:history'),
+
+  onPipelineProgress: (callback) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('pipeline:progress', handler);
+    return () => ipcRenderer.removeListener('pipeline:progress', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('electronAPI', api);
