@@ -59,3 +59,10 @@ export interface RunHistoryRecord {
   durationSeconds: number;
   summary: string;
 }
+
+export interface PromptPreset {
+  id: string;
+  label: string;
+  prompt: string;
+  category?: 'review' | 'tests' | 'perf' | 'debug' | 'custom';
+}
