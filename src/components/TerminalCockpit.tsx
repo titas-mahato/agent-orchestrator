@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon, Sparkles } from 'lucide-react';
 import { TerminalView } from './TerminalView.js';
 import { BroadcastBar } from './BroadcastBar.js';
 import type { AgentProfile, AgentSession } from '../types/index.js';
@@ -28,13 +28,28 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
     ? activeTabId
     : sessions[0]?.id || '';
 
+  // Hotkey support: Alt+1, Alt+2, Alt+3, Alt+4 to switch tabs
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+        const num = parseInt(e.key, 10);
+        if (num >= 1 && num <= sessions.length) {
+          e.preventDefault();
+          setActiveTabId(sessions[num - 1].id);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sessions]);
+
   return (
     <div className="flex-1 flex flex-col h-full bg-cyber-950 overflow-hidden">
       {/* Top Cockpit Header Bar */}
       <div className="flex items-center justify-between px-3 py-2 bg-cyber-900 border-b border-cyber-800 text-xs">
         {/* Tabs / Lanes Strip */}
         <div className="flex items-center gap-1 overflow-x-auto flex-1">
-          {sessions.map((session) => {
+          {sessions.map((session, idx) => {
             const profile = profiles.find((p) => p.id === session.profileId);
             const isCurrent = session.id === currentActiveId;
 
@@ -47,7 +62,11 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
                     ? 'bg-cyber-800 text-slate-100 font-semibold border-b-2 border-cyber-accent'
                     : 'bg-cyber-950/60 hover:bg-cyber-800/50 text-slate-400'
                 }`}
+                title={`Press Alt+${idx + 1} to focus`}
               >
+                <span className="text-[10px] font-mono text-slate-500 font-bold">
+                  {idx + 1}
+                </span>
                 <span
                   className="w-2 h-2 rounded-full inline-block animate-pulse"
                   style={{ backgroundColor: profile?.color || '#00f0ff' }}

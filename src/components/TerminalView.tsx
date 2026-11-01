@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { Trash2, Copy, AlertOctagon, Check } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
 
 interface TerminalViewProps {
@@ -13,6 +14,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive 
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -93,8 +95,51 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive 
     }
   }, [isActive]);
 
+  const handleClear = () => {
+    termRef.current?.clear();
+  };
+
+  const handleCopySelection = async () => {
+    const selection = termRef.current?.getSelection();
+    if (selection) {
+      await navigator.clipboard.writeText(selection);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
+  const handleInterrupt = () => {
+    // Send SIGINT / Ctrl+C
+    (window as any).electronAPI?.writeSession(sessionId, '\x03');
+  };
+
   return (
-    <div className="relative w-full h-full bg-[#0b0f19] p-2 overflow-hidden rounded border border-cyber-800">
+    <div className="relative group w-full h-full bg-[#0b0f19] p-2 overflow-hidden rounded border border-cyber-800">
+      {/* Quick Action Floating Bar */}
+      <div className="absolute top-2 right-4 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-cyber-900/90 backdrop-blur-sm border border-cyber-700/60 rounded px-1.5 py-1 text-slate-300 shadow-lg">
+        <button
+          onClick={handleCopySelection}
+          title="Copy selected text"
+          className="p-1 hover:text-cyber-accent rounded hover:bg-cyber-800 transition"
+        >
+          {copied ? <Check className="w-3.5 h-3.5 text-cyber-neon" /> : <Copy className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          onClick={handleInterrupt}
+          title="Interrupt running process (Ctrl+C)"
+          className="p-1 hover:text-cyber-danger rounded hover:bg-cyber-800 transition"
+        >
+          <AlertOctagon className="w-3.5 h-3.5" />
+        </button>
+        <button
+          onClick={handleClear}
+          title="Clear terminal screen"
+          className="p-1 hover:text-cyber-accent rounded hover:bg-cyber-800 transition"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
       <div ref={containerRef} className="w-full h-full" />
     </div>
   );
