@@ -107,6 +107,10 @@ app.whenReady().then(async () => {
   // IPC Handlers: Quotas
   ipcMain.handle('quota:get', () => quotaManager.getQuotaCountdowns());
   ipcMain.handle('quota:prewarm', (_, profileId) => quotaManager.prewarmProfile(profileId));
+  ipcMain.handle('quota:schedules:get', () => quotaManager.getSchedules());
+  ipcMain.handle('quota:schedules:set', (_, { profileId, enabled, time }) =>
+    quotaManager.setSchedule(profileId, enabled, time)
+  );
 
   // IPC Handlers: Pipelines
   ipcMain.handle('pipeline:run', (_, pipeline) => pipelineEngine.runPipeline(pipeline));

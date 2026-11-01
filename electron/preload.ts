@@ -18,6 +18,8 @@ export interface ElectronAPI {
   // Quotas & Scheduling
   getQuotaCountdowns: () => Promise<any[]>;
   prewarmProfile: (profileId: string) => Promise<boolean>;
+  getQuotaSchedules: () => Promise<Record<string, any>>;
+  setQuotaSchedule: (profileId: string, enabled: boolean, time: string) => Promise<void>;
 
   // Pipelines
   runPipeline: (pipeline: Pipeline) => Promise<boolean>;
@@ -49,6 +51,9 @@ const api: ElectronAPI = {
 
   getQuotaCountdowns: () => ipcRenderer.invoke('quota:get'),
   prewarmProfile: (profileId) => ipcRenderer.invoke('quota:prewarm', profileId),
+  getQuotaSchedules: () => ipcRenderer.invoke('quota:schedules:get'),
+  setQuotaSchedule: (profileId, enabled, time) =>
+    ipcRenderer.invoke('quota:schedules:set', { profileId, enabled, time }),
 
   runPipeline: (pipeline) => ipcRenderer.invoke('pipeline:run', pipeline),
   getRunHistory: () => ipcRenderer.invoke('pipeline:history'),
