@@ -1,21 +1,53 @@
 import React, { useState } from 'react';
-import { Play, CheckCircle2, Clock, ArrowDown, Bot, Sparkles, AlertCircle } from 'lucide-react';
+import { Play, CheckCircle2, Clock, ArrowDown, Sparkles, Copy, Check, ShieldAlert, Cpu, Code2, Bug } from 'lucide-react';
 import type { AgentProfile, Pipeline } from '../types/index.js';
 
 interface PipelineRunnerProps {
   profiles: AgentProfile[];
 }
 
+const PIPELINE_BLUEPRINTS = [
+  {
+    id: 'sec',
+    label: '🛡️ Security Audit',
+    icon: ShieldAlert,
+    prompt: 'Conduct a thorough security audit of this codebase. Identify injection risks, insecure dependencies, memory leaks, and authorization flaws.',
+    synthPrompt: 'Synthesize the security findings into a prioritized CVE/vulnerability mitigation advisory:',
+  },
+  {
+    id: 'tests',
+    label: '🧪 Test Suite Generator',
+    icon: Bug,
+    prompt: 'Analyze critical modules and generate comprehensive unit tests covering edge cases, invalid inputs, and error handlers.',
+    synthPrompt: 'Consolidate the unit tests and edge cases into an executable, standardized test suite:',
+  },
+  {
+    id: 'perf',
+    label: '⚡ Performance Profiler',
+    icon: Cpu,
+    prompt: 'Profile the runtime complexity (Time & Space) and identify hot paths, redundant allocations, or blocking operations.',
+    synthPrompt: 'Synthesize performance bottlenecks into a high-impact optimization checklist:',
+  },
+  {
+    id: 'refactor',
+    label: '🏗️ Architecture & Clean Code',
+    icon: Code2,
+    prompt: 'Review design patterns, modularity, and SOLID adherence. Highlight anti-patterns, DRY violations, and maintainability issues.',
+    synthPrompt: 'Synthesize recommendations into an actionable clean architecture refactoring plan:',
+  },
+];
+
 export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
-  const [prompt, setPrompt] = useState(
-    'Identify potential memory leaks or race conditions in this codebase and suggest concrete fixes.'
-  );
+  const [prompt, setPrompt] = useState(PIPELINE_BLUEPRINTS[0].prompt);
+  const [synthPrompt, setSynthPrompt] = useState(PIPELINE_BLUEPRINTS[0].synthPrompt);
+  const [activeBlueprintId, setActiveBlueprintId] = useState('sec');
   const [selectedTargets, setSelectedTargets] = useState<string[]>(['claude-personal', 'codex-agent']);
   const [synthesizerId, setSynthesizerId] = useState<string>('claude-personal');
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [progressInfo, setProgressInfo] = useState<{ settled: number; total: number } | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const toggleTarget = (id: string) => {
     if (selectedTargets.includes(id)) {
@@ -27,6 +59,19 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
     }
   };
 
+  const selectBlueprint = (blueprint: typeof PIPELINE_BLUEPRINTS[0]) => {
+    setActiveBlueprintId(blueprint.id);
+    setPrompt(blueprint.prompt);
+    setSynthPrompt(blueprint.synthPrompt);
+  };
+
+  const handleCopyResult = async () => {
+    if (!lastResult) return;
+    await navigator.clipboard.writeText(lastResult);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   const handleRun = async () => {
     if (isRunning) return;
     setIsRunning(true);
@@ -36,7 +81,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
 
     const pipeline: Pipeline = {
       id: `pipe-${Date.now()}`,
-      name: 'Parallel Analysis & Synthesis',
+      name: PIPELINE_BLUEPRINTS.find((b) => b.id === activeBlueprintId)?.label || 'Custom Analysis',
       description: 'Fan out prompt to multiple accounts, wait at join barrier, then synthesize findings.',
       stages: [
         {
@@ -59,7 +104,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
           id: 'stage-3',
           type: 'synthesize',
           title: 'Stage 3: Handoff & Synthesis',
-          promptTemplate: 'Consolidate the findings from all agent lanes into a unified summary report with top recommendations:',
+          promptTemplate: synthPrompt,
           synthesizerProfileId: synthesizerId,
           timeoutSeconds: 30,
         },
@@ -116,6 +161,24 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
             </>
           )}
         </button>
+      </div>
+
+      {/* Blueprint Selector Bar */}
+      <div className="flex items-center gap-2 mb-5 overflow-x-auto pb-1 text-xs">
+        <span className="text-slate-400 font-medium text-[11px] shrink-0">Blueprints:</span>
+        {PIPELINE_BLUEPRINTS.map((b) => (
+          <button
+            key={b.id}
+            onClick={() => selectBlueprint(b)}
+            className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition shrink-0 ${
+              activeBlueprintId === b.id
+                ? 'bg-cyber-850 border-cyber-accent text-cyber-accent font-semibold shadow-[0_0_10px_rgba(0,240,255,0.2)]'
+                : 'bg-cyber-900 border-cyber-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>{b.label}</span>
+          </button>
+        ))}
       </div>
 
       {/* Pipeline 3-Stage Visual Cards */}
@@ -241,19 +304,31 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
             {lastResult && <CheckCircle2 className="w-4 h-4 text-cyber-neon" />}
           </div>
 
-          <div className="text-xs">
-            <label className="text-slate-400 block mb-1">Synthesizer Agent Lead:</label>
-            <select
-              value={synthesizerId}
-              onChange={(e) => setSynthesizerId(e.target.value)}
-              className="bg-cyber-950 border border-cyber-700 text-slate-100 rounded px-3 py-1.5 focus:outline-none"
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.command})
-                </option>
-              ))}
-            </select>
+          <div className="text-xs flex flex-col gap-2">
+            <div>
+              <label className="text-slate-400 block mb-1">Synthesizer Prompt:</label>
+              <input
+                type="text"
+                value={synthPrompt}
+                onChange={(e) => setSynthPrompt(e.target.value)}
+                className="w-full bg-cyber-950 border border-cyber-700 text-slate-100 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-cyber-accent"
+              />
+            </div>
+
+            <div>
+              <label className="text-slate-400 block mb-1">Synthesizer Agent Lead:</label>
+              <select
+                value={synthesizerId}
+                onChange={(e) => setSynthesizerId(e.target.value)}
+                className="bg-cyber-950 border border-cyber-700 text-slate-100 rounded px-3 py-1.5 focus:outline-none"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.command})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -261,10 +336,28 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
       {/* Result Display */}
       {lastResult && (
         <div className="mt-6 p-4 rounded-lg bg-cyber-900 border border-cyber-neon/40 shadow-xl">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-cyber-neon mb-2 flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4" />
-            Synthesized Result Output
-          </h3>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyber-neon flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" />
+              Synthesized Result Output
+            </h3>
+            <button
+              onClick={handleCopyResult}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs rounded bg-cyber-800 hover:bg-cyber-700 text-slate-200 border border-cyber-700 transition"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-cyber-neon" />
+                  <span className="text-cyber-neon">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Report</span>
+                </>
+              )}
+            </button>
+          </div>
           <pre className="text-xs font-mono text-slate-300 bg-cyber-950 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-60">
             {lastResult}
           </pre>
