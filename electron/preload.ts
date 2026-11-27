@@ -3,12 +3,17 @@ import type { AgentProfile, Pipeline } from '../src/types/index.js';
 
 export interface ElectronAPI {
   // PTY
-  createSession: (options: { id: string; profileId: string; cols?: number; rows?: number }) => Promise<boolean>;
+  createSession: (options: { id: string; profileId: string; cols?: number; rows?: number; cwd?: string }) => Promise<boolean>;
   writeSession: (id: string, data: string) => void;
   resizeSession: (id: string, cols: number, rows: number) => void;
   killSession: (id: string) => void;
   onSessionData: (callback: (event: { id: string; data: string }) => void) => () => void;
   onSessionExit: (callback: (event: { id: string; exitCode: number }) => void) => () => void;
+
+  // Workspace & Dialogs
+  selectWorkspaceDirectory: () => Promise<string | null>;
+  exportSessionLog: (sessionId: string, content: string) => Promise<boolean>;
+  sendNotification: (options: { title: string; body: string }) => void;
 
   // Profiles
   getProfiles: () => Promise<AgentProfile[]>;
@@ -32,6 +37,10 @@ const api: ElectronAPI = {
   writeSession: (id, data) => ipcRenderer.send('pty:write', { id, data }),
   resizeSession: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),
   killSession: (id) => ipcRenderer.send('pty:kill', { id }),
+
+  selectWorkspaceDirectory: () => ipcRenderer.invoke('dialog:open-directory'),
+  exportSessionLog: (sessionId, content) => ipcRenderer.invoke('session:export-log', { sessionId, content }),
+  sendNotification: (options) => ipcRenderer.send('notify:send', options),
 
   onSessionData: (callback) => {
     const handler = (_: any, data: any) => callback(data);

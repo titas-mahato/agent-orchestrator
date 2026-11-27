@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon, Sparkles } from 'lucide-react';
+import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon, FolderGit2 } from 'lucide-react';
 import { TerminalView } from './TerminalView.js';
 import { BroadcastBar } from './BroadcastBar.js';
 import type { AgentProfile, AgentSession } from '../types/index.js';
@@ -7,6 +7,8 @@ import type { AgentProfile, AgentSession } from '../types/index.js';
 interface TerminalCockpitProps {
   profiles: AgentProfile[];
   sessions: AgentSession[];
+  workspacePath?: string;
+  onSelectWorkspace?: () => void;
   onAddSession: (profileId: string) => void;
   onCloseSession: (sessionId: string) => void;
   onBroadcast: (sessionIds: string[], text: string) => void;
@@ -15,6 +17,8 @@ interface TerminalCockpitProps {
 export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
   profiles,
   sessions,
+  workspacePath,
+  onSelectWorkspace,
   onAddSession,
   onCloseSession,
   onBroadcast,
@@ -121,29 +125,44 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
           </div>
         </div>
 
-        {/* Layout Switcher */}
-        <div className="flex items-center gap-1 bg-cyber-950 p-1 rounded border border-cyber-800 ml-2">
-          <button
-            onClick={() => setLayoutMode('tabs')}
-            title="Single Focus Tab"
-            className={`p-1 rounded transition ${layoutMode === 'tabs' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <Monitor className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setLayoutMode('split')}
-            title="Side-by-Side Split"
-            className={`p-1 rounded transition ${layoutMode === 'split' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <Columns className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setLayoutMode('grid')}
-            title="2x2 Grid"
-            className={`p-1 rounded transition ${layoutMode === 'grid' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-          </button>
+        {/* Workspace Selector & Layout Switcher */}
+        <div className="flex items-center gap-2 ml-2">
+          {onSelectWorkspace && (
+            <button
+              onClick={onSelectWorkspace}
+              title={`Active Project Workspace: ${workspacePath || 'Default'}\nClick to change folder`}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyber-950 hover:bg-cyber-850 border border-cyber-800 hover:border-cyber-700 text-slate-300 text-[11px] transition max-w-[220px]"
+            >
+              <FolderGit2 className="w-3.5 h-3.5 text-cyber-accent shrink-0" />
+              <span className="truncate">
+                {workspacePath ? workspacePath.split(/[/\\]/).pop() : 'Select Folder'}
+              </span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-1 bg-cyber-950 p-1 rounded border border-cyber-800">
+            <button
+              onClick={() => setLayoutMode('tabs')}
+              title="Single Focus Tab"
+              className={`p-1 rounded transition ${layoutMode === 'tabs' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setLayoutMode('split')}
+              title="Side-by-Side Split"
+              className={`p-1 rounded transition ${layoutMode === 'split' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+              <Columns className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setLayoutMode('grid')}
+              title="2x2 Grid"
+              className={`p-1 rounded transition ${layoutMode === 'grid' ? 'bg-cyber-800 text-cyber-accent' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
