@@ -1,5 +1,6 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Notification } from 'electron';
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { PTYManager } from './ptyManager.js';
 import { ProfileRouter } from './profileRouter.js';
@@ -55,6 +56,12 @@ async function createWindow() {
 
   pipelineEngine.on('pipeline:end', (record) => {
     mainWindow?.webContents.send('pipeline:progress', { completed: true, record });
+    if (Notification.isSupported()) {
+      new Notification({
+        title: `Pipeline ${record.status === 'success' ? 'Finished' : 'Failed'}`,
+        body: `${record.pipelineName} completed in ${record.durationSeconds}s`,
+      }).show();
+    }
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -70,7 +77,7 @@ app.whenReady().then(async () => {
   await quotaManager.init();
 
   // IPC Handlers: PTY
-  ipcMain.handle('pty:create', async (_, { id, profileId, cols, rows }) => {
+  ipcMain.handle('pty:create', async (_, { id, profileId, cols, rows, cwd }) => {
     const profile = profileRouter.getProfiles().find((p) => p.id === profileId);
     if (!profile) return false;
 
@@ -83,6 +90,7 @@ app.whenReady().then(async () => {
       args: profile.args,
       cols,
       rows,
+      cwd: cwd || process.cwd(),
       env,
     });
   });
@@ -97,6 +105,37 @@ app.whenReady().then(async () => {
 
   ipcMain.on('pty:kill', (_, { id }) => {
     ptyManager.killSession(id);
+  });
+
+  // IPC Handlers: Workspace & File Dialogs
+  ipcMain.handle('dialog:open-directory', async () => {
+    if (!mainWindow) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Select Project Workspace Directory',
+    });
+    if (canceled || filePaths.length === 0) return null;
+    return filePaths[0];
+  });
+
+  // IPC Handlers: Notifications
+  ipcMain.on('notify:send', (_, { title, body }) => {
+    if (Notification.isSupported()) {
+      new Notification({ title, body }).show();
+    }
+  });
+
+  // IPC Handlers: Session Transcript Export
+  ipcMain.handle('session:export-log', async (_, { sessionId, content }) => {
+    if (!mainWindow) return false;
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Terminal Transcript',
+      defaultPath: `session-${sessionId}-${Date.now()}.log`,
+      filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
+    });
+    if (canceled || !filePath) return false;
+    await fs.writeFile(filePath, content, 'utf-8');
+    return true;
   });
 
   // IPC Handlers: Profiles
