@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Terminal, Cpu, Workflow, Timer, History, Settings, Shield } from 'lucide-react';
+import { Terminal, Cpu, Workflow, Timer, History, Shield, Command } from 'lucide-react';
 import { TerminalCockpit } from './components/TerminalCockpit.js';
 import { PipelineRunner } from './components/PipelineRunner.js';
 import { QuotaRadar } from './components/QuotaRadar.js';
 import { RunHistory } from './components/RunHistory.js';
 import { ProfilesModal } from './components/ProfilesModal.js';
+import { CommandPalette } from './components/CommandPalette.js';
 import type { AgentProfile, AgentSession } from './types/index.js';
 
 export function App() {
@@ -12,6 +13,22 @@ export function App() {
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [sessions, setSessions] = useState<AgentSession[]>([]);
   const [isProfilesOpen, setIsProfilesOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [workspacePath, setWorkspacePath] = useState<string>(() => {
+    return localStorage.getItem('agent_orchestrator_workspace') || '';
+  });
+
+  // Global Ctrl+K / Cmd+K listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Load profiles on mount
   const refreshProfiles = async () => {
@@ -36,6 +53,14 @@ export function App() {
     }
   }, [profiles]);
 
+  const handleSelectWorkspace = async () => {
+    const dir = await (window as any).electronAPI?.selectWorkspaceDirectory();
+    if (dir) {
+      setWorkspacePath(dir);
+      localStorage.setItem('agent_orchestrator_workspace', dir);
+    }
+  };
+
   const handleAddSession = async (profileId: string) => {
     const profile = profiles.find((p) => p.id === profileId);
     if (!profile) return;
@@ -56,6 +81,7 @@ export function App() {
       await (window as any).electronAPI?.createSession({
         id: sessionId,
         profileId: profile.id,
+        cwd: workspacePath || undefined,
       });
       newSession.status = 'idle';
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? newSession : s)));
@@ -67,6 +93,11 @@ export function App() {
   const handleCloseSession = (sessionId: string) => {
     (window as any).electronAPI?.killSession(sessionId);
     setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  };
+
+  const handleClearAllSessions = () => {
+    sessions.forEach((s) => (window as any).electronAPI?.killSession(s.id));
+    setSessions([]);
   };
 
   const handleBroadcast = (sessionIds: string[], text: string) => {
@@ -156,6 +187,15 @@ export function App() {
         {/* Right Action Buttons */}
         <div className="flex items-center gap-2 no-drag pr-24">
           <button
+            onClick={() => setIsCommandPaletteOpen(true)}
+            title="Open Command Palette (Ctrl+K)"
+            className="flex items-center gap-1 px-2 py-1 rounded bg-cyber-850 hover:bg-cyber-800 border border-cyber-700/60 text-xs text-slate-300 hover:text-cyber-accent transition"
+          >
+            <Command className="w-3.5 h-3.5 text-cyber-accent" />
+            <kbd className="text-[10px] font-mono text-slate-400">Ctrl+K</kbd>
+          </button>
+
+          <button
             onClick={() => setIsProfilesOpen(true)}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyber-850 hover:bg-cyber-800 border border-cyber-700/60 text-xs text-slate-300 hover:text-cyber-accent transition"
           >
@@ -171,6 +211,8 @@ export function App() {
           <TerminalCockpit
             profiles={profiles}
             sessions={sessions}
+            workspacePath={workspacePath}
+            onSelectWorkspace={handleSelectWorkspace}
             onAddSession={handleAddSession}
             onCloseSession={handleCloseSession}
             onBroadcast={handleBroadcast}
@@ -191,6 +233,19 @@ export function App() {
         onClose={() => setIsProfilesOpen(false)}
         onSaveProfile={handleSaveProfile}
         onDeleteProfile={handleDeleteProfile}
+      />
+
+      {/* Command Palette */}
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        profiles={profiles}
+        onSelectTab={setActiveTab}
+        onOpenProfiles={() => setIsProfilesOpen(true)}
+        onSelectWorkspace={handleSelectWorkspace}
+        onLaunchAgent={handleAddSession}
+        onClearAllSessions={handleClearAllSessions}
+        workspacePath={workspacePath}
       />
     </div>
   );
