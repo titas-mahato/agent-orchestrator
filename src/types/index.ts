@@ -58,6 +58,7 @@ export interface RunHistoryRecord {
   status: 'success' | 'failed' | 'interrupted';
   durationSeconds: number;
   summary: string;
+  laneOutputs?: Record<string, string>;
 }
 
 export interface PromptPreset {
@@ -66,3 +67,5 @@ export interface PromptPreset {
   prompt: string;
   category?: 'review' | 'tests' | 'perf' | 'debug' | 'custom';
 }
+
+export type TerminalThemeName = 'cyberpunk' | 'tokyoNight' | 'matrix' | 'monokai';

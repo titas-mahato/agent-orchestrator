@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon, FolderGit2 } from 'lucide-react';
+import { Plus, X, LayoutGrid, Columns, Monitor, Terminal as TerminalIcon, FolderGit2, ZoomIn, ZoomOut, Palette } from 'lucide-react';
 import { TerminalView } from './TerminalView.js';
 import { BroadcastBar } from './BroadcastBar.js';
-import type { AgentProfile, AgentSession } from '../types/index.js';
+import type { AgentProfile, AgentSession, TerminalThemeName } from '../types/index.js';
 
 interface TerminalCockpitProps {
   profiles: AgentProfile[];
@@ -26,11 +26,21 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
   const [activeTabId, setActiveTabId] = useState<string>(sessions[0]?.id || '');
   const [layoutMode, setLayoutMode] = useState<'tabs' | 'split' | 'grid'>('split');
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [maximizedSessionId, setMaximizedSessionId] = useState<string | null>(null);
+  const [fontSize, setFontSize] = useState<number>(13);
+  const [themeName, setThemeName] = useState<TerminalThemeName>('cyberpunk');
 
   // If active tab was closed, pick the first available
   const currentActiveId = sessions.some((s) => s.id === activeTabId)
     ? activeTabId
     : sessions[0]?.id || '';
+
+  // Reset maximized lane if that session was closed
+  useEffect(() => {
+    if (maximizedSessionId && !sessions.some((s) => s.id === maximizedSessionId)) {
+      setMaximizedSessionId(null);
+    }
+  }, [sessions, maximizedSessionId]);
 
   // Hotkey support: Alt+1, Alt+2, Alt+3, Alt+4 to switch tabs
   useEffect(() => {
@@ -125,13 +135,13 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
           </div>
         </div>
 
-        {/* Workspace Selector & Layout Switcher */}
+        {/* Workspace Selector, Zoom, Theme & Layout Switcher */}
         <div className="flex items-center gap-2 ml-2">
           {onSelectWorkspace && (
             <button
               onClick={onSelectWorkspace}
               title={`Active Project Workspace: ${workspacePath || 'Default'}\nClick to change folder`}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyber-950 hover:bg-cyber-850 border border-cyber-800 hover:border-cyber-700 text-slate-300 text-[11px] transition max-w-[220px]"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyber-950 hover:bg-cyber-850 border border-cyber-800 hover:border-cyber-700 text-slate-300 text-[11px] transition max-w-[200px]"
             >
               <FolderGit2 className="w-3.5 h-3.5 text-cyber-accent shrink-0" />
               <span className="truncate">
@@ -140,6 +150,46 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
             </button>
           )}
 
+          {/* Terminal Zoom Controls */}
+          <div className="flex items-center gap-0.5 bg-cyber-950 p-1 rounded border border-cyber-800">
+            <button
+              onClick={() => setFontSize((f) => Math.max(10, f - 1))}
+              disabled={fontSize <= 10}
+              title={`Zoom Out (Current: ${fontSize}px)`}
+              className="p-1 rounded text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-400 transition"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-[10px] font-mono text-slate-400 px-1 select-none">
+              {fontSize}px
+            </span>
+            <button
+              onClick={() => setFontSize((f) => Math.min(20, f + 1))}
+              disabled={fontSize >= 20}
+              title={`Zoom In (Current: ${fontSize}px)`}
+              className="p-1 rounded text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-400 transition"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Terminal Theme Dropdown */}
+          <div className="flex items-center gap-1 bg-cyber-950 px-2 py-1 rounded border border-cyber-800">
+            <Palette className="w-3.5 h-3.5 text-cyber-accent" />
+            <select
+              value={themeName}
+              onChange={(e) => setThemeName(e.target.value as TerminalThemeName)}
+              className="bg-transparent text-[11px] text-slate-300 outline-none cursor-pointer pr-1"
+              title="Terminal Color Theme"
+            >
+              <option value="cyberpunk" className="bg-cyber-900 text-slate-200">Cyberpunk</option>
+              <option value="tokyoNight" className="bg-cyber-900 text-slate-200">Tokyo Night</option>
+              <option value="matrix" className="bg-cyber-900 text-slate-200">Matrix</option>
+              <option value="monokai" className="bg-cyber-900 text-slate-200">Monokai</option>
+            </select>
+          </div>
+
+          {/* Layout Mode Toggles */}
           <div className="flex items-center gap-1 bg-cyber-950 p-1 rounded border border-cyber-800">
             <button
               onClick={() => setLayoutMode('tabs')}
@@ -180,6 +230,39 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
               <span>Launch First Agent Lane</span>
             </button>
           </div>
+        ) : maximizedSessionId && sessions.some((s) => s.id === maximizedSessionId) ? (
+          (() => {
+            const maxSession = sessions.find((s) => s.id === maximizedSessionId)!;
+            return (
+              <div className="w-full h-full flex flex-col">
+                <div className="text-[11px] font-mono text-slate-400 bg-cyber-900 px-3 py-1.5 rounded-t border-t border-x border-cyber-800 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-cyber-accent animate-pulse" />
+                    <span className="font-semibold text-slate-200">{maxSession.name}</span>
+                    <span className="text-[10px] text-cyber-accent font-mono uppercase tracking-wide bg-cyber-950 px-1.5 py-0.5 rounded border border-cyber-800">
+                      MAXIMIZED LANE
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setMaximizedSessionId(null)}
+                    className="text-xs text-cyber-accent hover:underline flex items-center gap-1"
+                  >
+                    Restore View
+                  </button>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <TerminalView
+                    sessionId={maxSession.id}
+                    isActive={true}
+                    fontSize={fontSize}
+                    themeName={themeName}
+                    isMaximized={true}
+                    onToggleMaximize={() => setMaximizedSessionId(null)}
+                  />
+                </div>
+              </div>
+            );
+          })()
         ) : layoutMode === 'tabs' ? (
           <div className="w-full h-full">
             {sessions.map((session) => (
@@ -187,7 +270,14 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
                 key={session.id}
                 className={`w-full h-full ${session.id === currentActiveId ? 'block' : 'hidden'}`}
               >
-                <TerminalView sessionId={session.id} isActive={session.id === currentActiveId} />
+                <TerminalView
+                  sessionId={session.id}
+                  isActive={session.id === currentActiveId}
+                  fontSize={fontSize}
+                  themeName={themeName}
+                  isMaximized={false}
+                  onToggleMaximize={() => setMaximizedSessionId(session.id)}
+                />
               </div>
             ))}
           </div>
@@ -200,7 +290,14 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
                   <span className="text-[10px] text-cyber-neon">LIVE PTY</span>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <TerminalView sessionId={session.id} isActive={true} />
+                  <TerminalView
+                    sessionId={session.id}
+                    isActive={true}
+                    fontSize={fontSize}
+                    themeName={themeName}
+                    isMaximized={false}
+                    onToggleMaximize={() => setMaximizedSessionId(session.id)}
+                  />
                 </div>
               </div>
             ))}
@@ -214,7 +311,14 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
                   <span className="text-[10px] text-cyber-neon">LIVE PTY</span>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <TerminalView sessionId={session.id} isActive={true} />
+                  <TerminalView
+                    sessionId={session.id}
+                    isActive={true}
+                    fontSize={fontSize}
+                    themeName={themeName}
+                    isMaximized={false}
+                    onToggleMaximize={() => setMaximizedSessionId(session.id)}
+                  />
                 </div>
               </div>
             ))}
@@ -226,6 +330,7 @@ export const TerminalCockpit: React.FC<TerminalCockpitProps> = ({
       <BroadcastBar
         sessions={sessions}
         profiles={profiles}
+        workspacePath={workspacePath}
         onBroadcast={onBroadcast}
       />
     </div>

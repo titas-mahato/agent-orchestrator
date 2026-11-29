@@ -1,16 +1,119 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { Trash2, Copy, AlertOctagon, Check, Download } from 'lucide-react';
+import { Trash2, Copy, AlertOctagon, Check, Download, Maximize2, Minimize2 } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
+import type { TerminalThemeName } from '../types/index.js';
+
+const TERMINAL_THEMES: Record<TerminalThemeName, any> = {
+  cyberpunk: {
+    background: '#0b0f19',
+    foreground: '#e2e8f0',
+    cursor: '#00f0ff',
+    selectionBackground: 'rgba(0, 240, 255, 0.25)',
+    black: '#0f172a',
+    red: '#ef4444',
+    green: '#10b981',
+    yellow: '#f59e0b',
+    blue: '#3b82f6',
+    magenta: '#a855f7',
+    cyan: '#00f0ff',
+    white: '#f8fafc',
+    brightBlack: '#475569',
+    brightRed: '#f87171',
+    brightGreen: '#34d399',
+    brightYellow: '#fbbf24',
+    brightBlue: '#60a5fa',
+    brightMagenta: '#c084fc',
+    brightCyan: '#38bdf8',
+    brightWhite: '#ffffff',
+  },
+  tokyoNight: {
+    background: '#16161e',
+    foreground: '#a9b1d6',
+    cursor: '#bb9af7',
+    selectionBackground: 'rgba(187, 154, 247, 0.3)',
+    black: '#32344a',
+    red: '#f7768e',
+    green: '#9ece6a',
+    yellow: '#e0af68',
+    blue: '#7aa2f7',
+    magenta: '#bb9af7',
+    cyan: '#7dcfff',
+    white: '#c0caf5',
+    brightBlack: '#444b6a',
+    brightRed: '#ff7b72',
+    brightGreen: '#7ee787',
+    brightYellow: '#d29922',
+    brightBlue: '#58a6ff',
+    brightMagenta: '#bc8cff',
+    brightCyan: '#39c5cf',
+    brightWhite: '#ffffff',
+  },
+  matrix: {
+    background: '#030a04',
+    foreground: '#00ff66',
+    cursor: '#00ff66',
+    selectionBackground: 'rgba(0, 255, 102, 0.35)',
+    black: '#001a00',
+    red: '#ff3333',
+    green: '#00ff66',
+    yellow: '#ccff00',
+    blue: '#00ccff',
+    magenta: '#cc00ff',
+    cyan: '#00ffcc',
+    white: '#e6ffe6',
+    brightBlack: '#004d00',
+    brightRed: '#ff6666',
+    brightGreen: '#33ff33',
+    brightYellow: '#ffff66',
+    brightBlue: '#66ffff',
+    brightMagenta: '#ff66ff',
+    brightCyan: '#66ffcc',
+    brightWhite: '#ffffff',
+  },
+  monokai: {
+    background: '#272822',
+    foreground: '#f8f8f2',
+    cursor: '#f8f8f0',
+    selectionBackground: 'rgba(248, 248, 242, 0.25)',
+    black: '#383830',
+    red: '#f92672',
+    green: '#a6e22e',
+    yellow: '#f4bf75',
+    blue: '#66d9ef',
+    magenta: '#ae81ff',
+    cyan: '#a1efe4',
+    white: '#f9f8f5',
+    brightBlack: '#75715e',
+    brightRed: '#f92672',
+    brightGreen: '#a6e22e',
+    brightYellow: '#e6db74',
+    brightBlue: '#66d9ef',
+    brightMagenta: '#ae81ff',
+    brightCyan: '#a1efe4',
+    brightWhite: '#f8f8f2',
+  },
+};
 
 interface TerminalViewProps {
   sessionId: string;
   isActive: boolean;
+  fontSize?: number;
+  themeName?: TerminalThemeName;
+  isMaximized?: boolean;
+  onToggleMaximize?: () => void;
   onData?: (data: string) => void;
 }
 
-export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive }) => {
+export const TerminalView: React.FC<TerminalViewProps> = ({
+  sessionId,
+  isActive,
+  fontSize = 13,
+  themeName = 'cyberpunk',
+  isMaximized = false,
+  onToggleMaximize,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -19,33 +122,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive 
   useEffect(() => {
     if (!containerRef.current) return;
 
+    const termTheme = TERMINAL_THEMES[themeName] || TERMINAL_THEMES.cyberpunk;
+
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: 'bar',
-      fontSize: 13,
+      fontSize,
       fontFamily: "'Fira Code', 'JetBrains Mono', Consolas, monospace",
-      theme: {
-        background: '#0b0f19',
-        foreground: '#e2e8f0',
-        cursor: '#00f0ff',
-        selectionBackground: 'rgba(0, 240, 255, 0.25)',
-        black: '#0f172a',
-        red: '#ef4444',
-        green: '#10b981',
-        yellow: '#f59e0b',
-        blue: '#3b82f6',
-        magenta: '#a855f7',
-        cyan: '#00f0ff',
-        white: '#f8fafc',
-        brightBlack: '#475569',
-        brightRed: '#f87171',
-        brightGreen: '#34d399',
-        brightYellow: '#fbbf24',
-        brightBlue: '#60a5fa',
-        brightMagenta: '#c084fc',
-        brightCyan: '#38bdf8',
-        brightWhite: '#ffffff',
-      },
+      theme: termTheme,
     });
 
     const fitAddon = new FitAddon();
@@ -89,11 +173,26 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive 
     };
   }, [sessionId]);
 
+  // Handle dynamic font size adjustments
+  useEffect(() => {
+    if (termRef.current && fitAddonRef.current) {
+      termRef.current.options.fontSize = fontSize;
+      setTimeout(() => fitAddonRef.current?.fit(), 50);
+    }
+  }, [fontSize]);
+
+  // Handle dynamic theme switching
+  useEffect(() => {
+    if (termRef.current) {
+      termRef.current.options.theme = TERMINAL_THEMES[themeName] || TERMINAL_THEMES.cyberpunk;
+    }
+  }, [themeName]);
+
   useEffect(() => {
     if (isActive && fitAddonRef.current) {
       setTimeout(() => fitAddonRef.current?.fit(), 100);
     }
-  }, [isActive]);
+  }, [isActive, isMaximized]);
 
   const handleClear = () => {
     termRef.current?.clear();
@@ -125,6 +224,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ sessionId, isActive 
     <div className="relative group w-full h-full bg-[#0b0f19] p-2 overflow-hidden rounded border border-cyber-800">
       {/* Quick Action Floating Bar */}
       <div className="absolute top-2 right-4 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-cyber-900/90 backdrop-blur-sm border border-cyber-700/60 rounded px-1.5 py-1 text-slate-300 shadow-lg">
+        {onToggleMaximize && (
+          <button
+            onClick={onToggleMaximize}
+            title={isMaximized ? 'Restore View' : 'Maximize Lane (Full screen)'}
+            className="p-1 hover:text-cyber-accent rounded hover:bg-cyber-800 transition"
+          >
+            {isMaximized ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+        )}
         <button
           onClick={handleExportLog}
           title="Export terminal transcript (.log)"
