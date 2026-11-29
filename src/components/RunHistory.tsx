@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { History, CheckCircle, XCircle, Clock, Download, Copy, Check, Filter } from 'lucide-react';
+import { History, CheckCircle, XCircle, Clock, Download, Copy, Check, Filter, ChevronDown, ChevronRight, Sparkles } from 'lucide-react';
 import type { RunHistoryRecord } from '../types/index.js';
 
 export const RunHistory: React.FC = () => {
   const [history, setHistory] = useState<RunHistoryRecord[]>([]);
   const [filter, setFilter] = useState<'all' | 'success' | 'failed'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
+  const [selectedLaneTab, setSelectedLaneTab] = useState<Record<string, string>>({});
 
   useEffect(() => {
     (window as any).electronAPI?.getRunHistory().then((data: RunHistoryRecord[]) => {
@@ -33,8 +35,16 @@ export const RunHistory: React.FC = () => {
     history.forEach((rec, idx) => {
       md += `### ${idx + 1}. ${rec.pipelineName} (${rec.status.toUpperCase()})\n`;
       md += `- **Date**: ${new Date(rec.timestamp).toLocaleString()}\n`;
-      md += `- **Duration**: ${rec.durationSeconds}s\n`;
-      md += `\n\`\`\`text\n${rec.summary}\n\`\`\`\n\n---\n\n`;
+      md += `- **Duration**: ${rec.durationSeconds}s\n\n`;
+      md += `#### Synthesized Consensus\n\`\`\`text\n${rec.summary}\n\`\`\`\n\n`;
+
+      if (rec.laneOutputs && Object.keys(rec.laneOutputs).length > 0) {
+        md += `#### Individual Agent Lane Findings\n`;
+        for (const [laneId, output] of Object.entries(rec.laneOutputs)) {
+          md += `##### Lane: ${laneId}\n\`\`\`text\n${output}\n\`\`\`\n\n`;
+        }
+      }
+      md += `---\n\n`;
     });
 
     const blob = new Blob([md], { type: 'text/markdown' });
@@ -150,6 +160,68 @@ export const RunHistory: React.FC = () => {
               <div className="bg-cyber-950 p-3 rounded text-xs text-slate-300 font-mono whitespace-pre-wrap max-h-40 overflow-y-auto border border-cyber-800/80">
                 {record.summary}
               </div>
+
+              {/* Lane Outputs Accordion */}
+              {record.laneOutputs && Object.keys(record.laneOutputs).length > 0 && (
+                <div className="mt-1 pt-2 border-t border-cyber-800/60">
+                  <button
+                    onClick={() =>
+                      setExpandedRecordId(
+                        expandedRecordId === record.id ? null : record.id
+                      )
+                    }
+                    className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyber-accent font-medium transition"
+                  >
+                    {expandedRecordId === record.id ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-cyber-accent" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      Inspect Raw Lane Findings ({Object.keys(record.laneOutputs).length} agents)
+                    </span>
+                  </button>
+
+                  {expandedRecordId === record.id && (
+                    <div className="mt-2.5 flex flex-col gap-2">
+                      <div className="flex items-center gap-1 overflow-x-auto pb-1 text-xs">
+                        {Object.keys(record.laneOutputs).map((laneId) => {
+                          const currentLane = selectedLaneTab[record.id] || Object.keys(record.laneOutputs!)[0];
+                          const isLaneSelected = currentLane === laneId;
+                          return (
+                            <button
+                              key={laneId}
+                              onClick={() =>
+                                setSelectedLaneTab({
+                                  ...selectedLaneTab,
+                                  [record.id]: laneId,
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded text-[11px] font-mono transition ${
+                                isLaneSelected
+                                  ? 'bg-cyber-800 text-cyber-neon border border-cyber-neon/40'
+                                  : 'bg-cyber-950 text-slate-400 hover:text-slate-200 border border-cyber-800'
+                              }`}
+                            >
+                              {laneId}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(() => {
+                        const currentLane = selectedLaneTab[record.id] || Object.keys(record.laneOutputs)[0];
+                        const laneText = record.laneOutputs[currentLane] || '';
+                        return (
+                          <pre className="text-xs font-mono text-slate-300 bg-cyber-950 p-2.5 rounded border border-cyber-800/90 whitespace-pre-wrap max-h-48 overflow-y-auto">
+                            {laneText || 'No output recorded for this lane.'}
+                          </pre>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

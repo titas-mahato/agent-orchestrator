@@ -169,6 +169,7 @@ export class PipelineEngine extends EventEmitter {
         status: success ? 'success' : 'failed',
         durationSeconds,
         summary: finalSummary || 'Completed pipeline run across active agent lanes.',
+        laneOutputs: Object.keys(collectedOutputs).length > 0 ? collectedOutputs : undefined,
       };
 
       this.runHistory.unshift(record);

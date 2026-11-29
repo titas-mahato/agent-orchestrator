@@ -47,6 +47,8 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [progressInfo, setProgressInfo] = useState<{ settled: number; total: number } | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [laneOutputs, setLaneOutputs] = useState<Record<string, string> | null>(null);
+  const [activeOutputTab, setActiveOutputTab] = useState<string>('consensus');
   const [copied, setCopied] = useState(false);
 
   const toggleTarget = (id: string) => {
@@ -66,8 +68,12 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
   };
 
   const handleCopyResult = async () => {
-    if (!lastResult) return;
-    await navigator.clipboard.writeText(lastResult);
+    const textToCopy =
+      activeOutputTab === 'consensus'
+        ? lastResult
+        : laneOutputs?.[activeOutputTab] || '';
+    if (!textToCopy) return;
+    await navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -78,6 +84,8 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
     setCurrentStep(1);
     setProgressInfo(null);
     setLastResult(null);
+    setLaneOutputs(null);
+    setActiveOutputTab('consensus');
 
     const pipeline: Pipeline = {
       id: `pipe-${Date.now()}`,
@@ -120,6 +128,9 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
       if (data.completed) {
         setCurrentStep(3);
         setLastResult(data.record?.summary || 'Completed successfully!');
+        if (data.record?.laneOutputs) {
+          setLaneOutputs(data.record.laneOutputs);
+        }
       }
     });
 
@@ -333,34 +344,81 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
         </div>
       </div>
 
-      {/* Result Display */}
+      {/* Result Display & Multi-Lane Comparative Inspector */}
       {lastResult && (
         <div className="mt-6 p-4 rounded-lg bg-cyber-900 border border-cyber-neon/40 shadow-xl">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyber-neon flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />
-              Synthesized Result Output
-            </h3>
-            <button
-              onClick={handleCopyResult}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs rounded bg-cyber-800 hover:bg-cyber-700 text-slate-200 border border-cyber-700 transition"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-cyber-neon" />
-                  <span className="text-cyber-neon">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Report</span>
-                </>
-              )}
-            </button>
+          {/* Output Inspector Header & Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-cyber-800 pb-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+              <button
+                onClick={() => setActiveOutputTab('consensus')}
+                className={`px-3 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${
+                  activeOutputTab === 'consensus'
+                    ? 'bg-cyber-accent text-cyber-950 shadow-[0_0_10px_rgba(0,240,255,0.4)]'
+                    : 'bg-cyber-950 text-slate-400 hover:text-slate-200 border border-cyber-800'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Synthesized Consensus</span>
+              </button>
+
+              {laneOutputs &&
+                Object.entries(laneOutputs).map(([profileId]) => {
+                  const profile = profiles.find((p) => p.id === profileId);
+                  const isSelected = activeOutputTab === profileId;
+                  return (
+                    <button
+                      key={profileId}
+                      onClick={() => setActiveOutputTab(profileId)}
+                      className={`px-3 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${
+                        isSelected
+                          ? 'bg-cyber-800 text-cyber-neon border border-cyber-neon/50'
+                          : 'bg-cyber-950 text-slate-400 hover:text-slate-200 border border-cyber-800'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full inline-block"
+                        style={{ backgroundColor: profile?.color || '#00f0ff' }}
+                      />
+                      <span>{profile?.name || profileId}</span>
+                    </button>
+                  );
+                })}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-mono text-slate-500">
+                {activeOutputTab === 'consensus'
+                  ? `${lastResult.length} chars`
+                  : `${(laneOutputs?.[activeOutputTab] || '').length} chars`}
+              </span>
+              <button
+                onClick={handleCopyResult}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs rounded bg-cyber-800 hover:bg-cyber-700 text-slate-200 border border-cyber-700 transition"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-cyber-neon" />
+                    <span className="text-cyber-neon">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{activeOutputTab === 'consensus' ? 'Copy Report' : 'Copy Lane'}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <pre className="text-xs font-mono text-slate-300 bg-cyber-950 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-60">
-            {lastResult}
-          </pre>
+
+          {/* Active Tab Output Content */}
+          <div className="relative">
+            <pre className="text-xs font-mono text-slate-300 bg-cyber-950 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-80 border border-cyber-800/80 leading-relaxed">
+              {activeOutputTab === 'consensus'
+                ? lastResult
+                : (laneOutputs?.[activeOutputTab] || 'No raw output recorded from this lane.')}
+            </pre>
+          </div>
         </div>
       )}
     </div>
