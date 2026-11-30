@@ -4,6 +4,19 @@ A modern desktop workflow orchestrator for local CLI AI agents (**Claude Code**,
 
 Built with **Electron + React 19 + TypeScript + Vite + Tailwind CSS + xterm.js**.
 
+> [!NOTE]
+> Read [LIMITATIONS.md](./LIMITATIONS.md) for an honest breakdown of what each guarantee covers (including environment-folder separation, local quota estimates, and platform status).
+
+---
+
+## 💻 Platform Support
+
+| Platform | Status | Notes |
+| :--- | :--- | :--- |
+| **Windows 10 / 11** | **Tested** | Primary target using ConPTY (`node-pty`), `taskkill /T /F` tree cleanup, and `titleBarOverlay`. |
+| **macOS** | Experimental / Untested | Fallback `bash` spawning and `SIGTERM` exist, but UI framing and installers are not verified yet. |
+| **Linux** | Experimental / Untested | Fallback `bash` spawning and `SIGTERM` exist, not yet verified in CI or packaged builds. |
+
 ---
 
 ## ✨ Key Features
@@ -54,6 +67,13 @@ pnpm dev
 pnpm build
 ```
 
+### Run Tests & Typechecks
+```bash
+pnpm exec tsc --noEmit
+pnpm exec tsc -p tsconfig.electron.json --noEmit
+pnpm test
+```
+
 ---
 
 ## 🏗️ Architecture Overview
@@ -83,5 +103,8 @@ pnpm build
 
 ---
 
-## 📜 License
-MIT
+## 📜 License & Contributing
+
+- Licensed under the [MIT License](./LICENSE).
+- See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and PR guidelines.
+- See [CHANGELOG.md](./CHANGELOG.md) for release notes and [LIMITATIONS.md](./LIMITATIONS.md) for explicit scope and guarantees.

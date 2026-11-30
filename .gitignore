@@ -8,6 +8,9 @@ dist-electron/
 release/
 out/
 
+# Local docs / review notes
+docs/
+
 # Logs
 *.log
 npm-debug.log*
