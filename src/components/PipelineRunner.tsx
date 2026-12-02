@@ -1,6 +1,33 @@
 import React, { useState } from 'react';
-import { Play, CheckCircle2, Clock, ArrowDown, Sparkles, Copy, Check, ShieldAlert, Cpu, Code2, Bug } from 'lucide-react';
-import type { AgentProfile, Pipeline } from '../types/index.js';
+import {
+  Play,
+  Square,
+  CheckCircle2,
+  Clock,
+  ArrowDown,
+  Sparkles,
+  Copy,
+  Check,
+  ShieldAlert,
+  Cpu,
+  Code2,
+  Bug,
+} from 'lucide-react';
+import type {
+  AgentProfile,
+  LaneState,
+  PartialFailurePolicy,
+  Pipeline,
+  PipelineLaneStatus,
+} from '../types/index.js';
+
+const LANE_STATE_BADGE: Record<LaneState, { label: string; classes: string }> = {
+  waiting: { label: 'WAITING', classes: 'bg-slate-800 text-slate-300 border-slate-700' },
+  working: { label: 'WORKING', classes: 'bg-cyber-accent/15 text-cyber-accent border-cyber-accent/40 animate-pulse' },
+  done: { label: 'DONE', classes: 'bg-cyber-neon/15 text-cyber-neon border-cyber-neon/40' },
+  failed: { label: 'FAILED', classes: 'bg-cyber-danger/15 text-cyber-danger border-cyber-danger/40' },
+  exited_early: { label: 'EXITED EARLY', classes: 'bg-cyber-warning/15 text-cyber-warning border-cyber-warning/40' },
+};
 
 interface PipelineRunnerProps {
   profiles: AgentProfile[];
@@ -43,9 +70,12 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
   const [activeBlueprintId, setActiveBlueprintId] = useState('sec');
   const [selectedTargets, setSelectedTargets] = useState<string[]>(['claude-personal', 'codex-agent']);
   const [synthesizerId, setSynthesizerId] = useState<string>('claude-personal');
+  const [perLaneTimeout, setPerLaneTimeout] = useState<number>(45);
+  const [failurePolicy, setFailurePolicy] = useState<PartialFailurePolicy>('continue_available');
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [progressInfo, setProgressInfo] = useState<{ settled: number; total: number } | null>(null);
+  const [laneStatuses, setLaneStatuses] = useState<Record<string, PipelineLaneStatus>>({});
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [laneOutputs, setLaneOutputs] = useState<Record<string, string> | null>(null);
   const [activeOutputTab, setActiveOutputTab] = useState<string>('consensus');
@@ -83,6 +113,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
     setIsRunning(true);
     setCurrentStep(1);
     setProgressInfo(null);
+    setLaneStatuses({});
     setLastResult(null);
     setLaneOutputs(null);
     setActiveOutputTab('consensus');
@@ -91,6 +122,8 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
       id: `pipe-${Date.now()}`,
       name: PIPELINE_BLUEPRINTS.find((b) => b.id === activeBlueprintId)?.label || 'Custom Analysis',
       description: 'Fan out prompt to multiple accounts, wait at join barrier, then synthesize findings.',
+      perLaneTimeoutSeconds: perLaneTimeout,
+      partialFailurePolicy: failurePolicy,
       stages: [
         {
           id: 'stage-1',
@@ -98,7 +131,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
           title: 'Stage 1: Broadcast Fan-Out',
           promptTemplate: prompt,
           targetProfileIds: selectedTargets,
-          timeoutSeconds: 30,
+          timeoutSeconds: perLaneTimeout,
         },
         {
           id: 'stage-2',
@@ -106,7 +139,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
           title: 'Stage 2: Join Barrier',
           promptTemplate: '',
           targetProfileIds: selectedTargets,
-          timeoutSeconds: 25,
+          timeoutSeconds: perLaneTimeout,
         },
         {
           id: 'stage-3',
@@ -119,8 +152,8 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
       ],
     };
 
-    // Listen for progress updates
-    const cleanup = (window as any).electronAPI?.onPipelineProgress((data: any) => {
+    // Listen for progress and per-lane status updates
+    const cleanupProgress = (window as any).electronAPI?.onPipelineProgress((data: any) => {
       if (data.totalCount) {
         setCurrentStep(2);
         setProgressInfo({ settled: data.settledCount, total: data.totalCount });
@@ -131,15 +164,29 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
         if (data.record?.laneOutputs) {
           setLaneOutputs(data.record.laneOutputs);
         }
+        if (data.record?.laneStatuses) {
+          setLaneStatuses(data.record.laneStatuses);
+        }
+      }
+    });
+
+    const cleanupLanes = (window as any).electronAPI?.onPipelineLaneStatus((data: any) => {
+      if (data?.lanes) {
+        setLaneStatuses(data.lanes);
       }
     });
 
     try {
       await (window as any).electronAPI?.runPipeline(pipeline);
     } finally {
-      cleanup?.();
+      cleanupProgress?.();
+      cleanupLanes?.();
       setIsRunning(false);
     }
+  };
+
+  const handleCancel = async () => {
+    await (window as any).electronAPI?.cancelPipeline();
   };
 
   return (
@@ -155,23 +202,65 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
           </p>
         </div>
 
-        <button
-          onClick={handleRun}
-          disabled={isRunning}
-          className="px-5 py-2.5 bg-cyber-accent hover:bg-cyan-400 disabled:opacity-40 text-cyber-950 font-bold text-sm rounded flex items-center gap-2 transition shadow-[0_0_20px_rgba(0,240,255,0.4)]"
-        >
-          {isRunning ? (
-            <>
-              <Clock className="w-4 h-4 animate-spin" />
-              <span>Running Stage {currentStep}...</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-4 h-4 fill-current" />
-              <span>Execute Pipeline</span>
-            </>
+        <div className="flex items-center gap-2">
+          {isRunning && (
+            <button
+              onClick={handleCancel}
+              className="px-4 py-2.5 bg-cyber-danger/20 hover:bg-cyber-danger/30 text-cyber-danger border border-cyber-danger/50 font-semibold text-sm rounded flex items-center gap-1.5 transition"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Cancel</span>
+            </button>
           )}
-        </button>
+
+          <button
+            onClick={handleRun}
+            disabled={isRunning}
+            className="px-5 py-2.5 bg-cyber-accent hover:bg-cyan-400 disabled:opacity-40 text-cyber-950 font-bold text-sm rounded flex items-center gap-2 transition shadow-[0_0_20px_rgba(0,240,255,0.4)]"
+          >
+            {isRunning ? (
+              <>
+                <Clock className="w-4 h-4 animate-spin" />
+                <span>Running Stage {currentStep}...</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4 fill-current" />
+                <span>Execute Pipeline</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Reliability Controls Bar */}
+      <div className="flex flex-wrap items-center gap-4 mb-4 px-3 py-2 rounded-lg bg-cyber-900/70 border border-cyber-800 text-xs">
+        <label className="flex items-center gap-2 text-slate-300">
+          <span className="text-slate-400">Per-Lane Timeout (s):</span>
+          <input
+            type="number"
+            min={10}
+            max={300}
+            value={perLaneTimeout}
+            onChange={(e) => setPerLaneTimeout(Math.max(10, Math.min(300, Number(e.target.value) || 45)))}
+            disabled={isRunning}
+            className="w-16 bg-cyber-950 border border-cyber-700 rounded px-2 py-1 text-slate-100 font-mono text-xs focus:outline-none focus:border-cyber-accent"
+          />
+        </label>
+
+        <label className="flex items-center gap-2 text-slate-300">
+          <span className="text-slate-400">On Partial Failure:</span>
+          <select
+            value={failurePolicy}
+            onChange={(e) => setFailurePolicy(e.target.value as PartialFailurePolicy)}
+            disabled={isRunning}
+            className="bg-cyber-950 border border-cyber-700 rounded px-2.5 py-1 text-slate-100 text-xs focus:outline-none focus:border-cyber-accent"
+          >
+            <option value="continue_available">Continue with finished lanes</option>
+            <option value="retry_failed">Retry failed lanes once</option>
+            <option value="stop">Stop pipeline on any failure</option>
+          </select>
+        </label>
       </div>
 
       {/* Blueprint Selector Bar */}
@@ -273,10 +362,10 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
               </span>
               <div>
                 <span className="font-semibold text-sm text-slate-200">
-                  Join Barrier: Signal Settle
+                  Join Barrier: Completion Marker &amp; Timeout
                 </span>
                 <p className="text-[11px] text-slate-400">
-                  Waits for all target agents to stop generating output and confirm ready status.
+                  Awaits each lane&apos;s explicit completion token, tracks early exits, and enforces per-lane timeouts.
                 </p>
               </div>
             </div>
@@ -288,6 +377,25 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
               </span>
             ) : null}
           </div>
+
+          {Object.keys(laneStatuses).length > 0 && (
+            <div className="mt-3 pt-3 border-t border-cyber-800/70 flex flex-wrap gap-2">
+              {Object.values(laneStatuses).map((lane) => {
+                const profile = profiles.find((p) => p.id === lane.profileId);
+                const badge = LANE_STATE_BADGE[lane.state] || LANE_STATE_BADGE.waiting;
+                return (
+                  <div
+                    key={lane.profileId}
+                    title={lane.error || `State: ${lane.state}`}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-mono flex items-center gap-1.5 ${badge.classes}`}
+                  >
+                    <span className="font-semibold">{profile?.name || lane.profileId}</span>
+                    <span className="opacity-80">&bull; {badge.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Connector */}

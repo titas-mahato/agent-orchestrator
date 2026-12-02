@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentProfile, Pipeline } from '../src/types/index.js';
+import type { AgentProfile, Pipeline, PipelineLaneStatus } from '../src/types/index.js';
 
 export interface ElectronAPI {
   // PTY
@@ -28,8 +28,12 @@ export interface ElectronAPI {
 
   // Pipelines
   runPipeline: (pipeline: Pipeline) => Promise<boolean>;
+  cancelPipeline: () => Promise<boolean>;
   getRunHistory: () => Promise<any[]>;
   onPipelineProgress: (callback: (data: any) => void) => () => void;
+  onPipelineLaneStatus: (
+    callback: (data: { lanes: Record<string, PipelineLaneStatus> }) => void
+  ) => () => void;
 }
 
 const api: ElectronAPI = {
@@ -65,12 +69,19 @@ const api: ElectronAPI = {
     ipcRenderer.invoke('quota:schedules:set', { profileId, enabled, time }),
 
   runPipeline: (pipeline) => ipcRenderer.invoke('pipeline:run', pipeline),
+  cancelPipeline: () => ipcRenderer.invoke('pipeline:cancel'),
   getRunHistory: () => ipcRenderer.invoke('pipeline:history'),
 
   onPipelineProgress: (callback) => {
     const handler = (_: any, data: any) => callback(data);
     ipcRenderer.on('pipeline:progress', handler);
     return () => ipcRenderer.removeListener('pipeline:progress', handler);
+  },
+
+  onPipelineLaneStatus: (callback) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('pipeline:lane-status', handler);
+    return () => ipcRenderer.removeListener('pipeline:lane-status', handler);
   },
 };
 

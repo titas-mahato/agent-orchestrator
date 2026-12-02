@@ -49,17 +49,27 @@ async function createWindow() {
     }
   });
 
-  // Forward Pipeline progress to renderer
+  // Forward Pipeline progress & lane statuses to renderer
   pipelineEngine.on('stage:progress', (data) => {
     mainWindow?.webContents.send('pipeline:progress', data);
+  });
+
+  pipelineEngine.on('lane:status', (data) => {
+    mainWindow?.webContents.send('pipeline:lane-status', data);
   });
 
   pipelineEngine.on('pipeline:end', (record) => {
     mainWindow?.webContents.send('pipeline:progress', { completed: true, record });
     if (Notification.isSupported()) {
+      const label =
+        record.status === 'success'
+          ? 'Finished'
+          : record.status === 'interrupted'
+          ? 'Cancelled'
+          : 'Failed';
       new Notification({
-        title: `Pipeline ${record.status === 'success' ? 'Finished' : 'Failed'}`,
-        body: `${record.pipelineName} completed in ${record.durationSeconds}s`,
+        title: `Pipeline ${label}`,
+        body: `${record.pipelineName} ${label.toLowerCase()} in ${record.durationSeconds}s`,
       }).show();
     }
   });
@@ -153,6 +163,7 @@ app.whenReady().then(async () => {
 
   // IPC Handlers: Pipelines
   ipcMain.handle('pipeline:run', (_, pipeline) => pipelineEngine.runPipeline(pipeline));
+  ipcMain.handle('pipeline:cancel', () => pipelineEngine.cancelPipeline());
   ipcMain.handle('pipeline:history', () => pipelineEngine.getHistory());
 
   createWindow();
