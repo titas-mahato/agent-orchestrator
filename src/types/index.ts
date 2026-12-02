@@ -23,6 +23,19 @@ export interface AgentSession {
   lastOutputAt: number;
 }
 
+export type LaneState = 'waiting' | 'working' | 'done' | 'failed' | 'exited_early';
+
+export type PartialFailurePolicy = 'stop' | 'continue_available' | 'retry_failed';
+
+export interface PipelineLaneStatus {
+  profileId: string;
+  state: LaneState;
+  startedAt?: number;
+  finishedAt?: number;
+  error?: string;
+  markerMatched?: boolean;
+}
+
 export interface PipelineStage {
   id: string;
   type: 'fan_out' | 'join_barrier' | 'synthesize';
@@ -40,6 +53,8 @@ export interface Pipeline {
   name: string;
   description: string;
   stages: PipelineStage[];
+  perLaneTimeoutSeconds?: number;
+  partialFailurePolicy?: PartialFailurePolicy;
 }
 
 export interface QuotaCountdown {
@@ -59,6 +74,7 @@ export interface RunHistoryRecord {
   durationSeconds: number;
   summary: string;
   laneOutputs?: Record<string, string>;
+  laneStatuses?: Record<string, PipelineLaneStatus>;
 }
 
 export interface PromptPreset {
