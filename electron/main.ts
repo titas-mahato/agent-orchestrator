@@ -6,6 +6,7 @@ import { PTYManager } from './ptyManager.js';
 import { ProfileRouter } from './profileRouter.js';
 import { QuotaManager } from './quotaManager.js';
 import { PipelineEngine } from './pipelineEngine.js';
+import { redactSensitiveText } from '../src/utils/redactor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -144,7 +145,7 @@ app.whenReady().then(async () => {
       filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
     });
     if (canceled || !filePath) return false;
-    await fs.writeFile(filePath, content, 'utf-8');
+    await fs.writeFile(filePath, redactSensitiveText(content), 'utf-8');
     return true;
   });
 
