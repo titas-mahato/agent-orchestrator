@@ -31,6 +31,7 @@ const LANE_STATE_BADGE: Record<LaneState, { label: string; classes: string }> = 
 
 interface PipelineRunnerProps {
   profiles: AgentProfile[];
+  workspacePath?: string;
 }
 
 const PIPELINE_BLUEPRINTS = [
@@ -64,7 +65,7 @@ const PIPELINE_BLUEPRINTS = [
   },
 ];
 
-export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
+export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, workspacePath }) => {
   const [prompt, setPrompt] = useState(PIPELINE_BLUEPRINTS[0].prompt);
   const [synthPrompt, setSynthPrompt] = useState(PIPELINE_BLUEPRINTS[0].synthPrompt);
   const [activeBlueprintId, setActiveBlueprintId] = useState('sec');
@@ -122,6 +123,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles }) => {
       id: `pipe-${Date.now()}`,
       name: PIPELINE_BLUEPRINTS.find((b) => b.id === activeBlueprintId)?.label || 'Custom Analysis',
       description: 'Fan out prompt to multiple accounts, wait at join barrier, then synthesize findings.',
+      workspacePath: workspacePath || undefined,
       perLaneTimeoutSeconds: perLaneTimeout,
       partialFailurePolicy: failurePolicy,
       stages: [

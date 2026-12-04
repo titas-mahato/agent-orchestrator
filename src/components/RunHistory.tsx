@@ -1,10 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { History, CheckCircle, XCircle, Clock, Download, Copy, Check, Filter, ChevronDown, ChevronRight, Sparkles } from 'lucide-react';
+import {
+  History,
+  CheckCircle,
+  XCircle,
+  AlertTriangle,
+  Clock,
+  Download,
+  Copy,
+  Check,
+  Filter,
+  ChevronDown,
+  ChevronRight,
+  FolderGit2,
+} from 'lucide-react';
 import type { RunHistoryRecord } from '../types/index.js';
+import { redactSensitiveText } from '../utils/redactor.js';
 
 export const RunHistory: React.FC = () => {
   const [history, setHistory] = useState<RunHistoryRecord[]>([]);
-  const [filter, setFilter] = useState<'all' | 'success' | 'failed'>('all');
+  const [filter, setFilter] = useState<'all' | 'success' | 'failed' | 'interrupted'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
   const [selectedLaneTab, setSelectedLaneTab] = useState<Record<string, string>>({});
@@ -21,7 +35,7 @@ export const RunHistory: React.FC = () => {
   });
 
   const handleCopySummary = async (record: RunHistoryRecord) => {
-    await navigator.clipboard.writeText(record.summary);
+    await navigator.clipboard.writeText(redactSensitiveText(record.summary));
     setCopiedId(record.id);
     setTimeout(() => setCopiedId(null), 1500);
   };
@@ -30,18 +44,22 @@ export const RunHistory: React.FC = () => {
     if (history.length === 0) return;
 
     let md = `# Agent Orchestrator — Execution Run History\n\n`;
-    md += `Exported: ${new Date().toLocaleString()}\n\n`;
+    md += `Exported: ${new Date().toLocaleString()} (tokens and home paths redacted)\n\n`;
 
     history.forEach((rec, idx) => {
       md += `### ${idx + 1}. ${rec.pipelineName} (${rec.status.toUpperCase()})\n`;
       md += `- **Date**: ${new Date(rec.timestamp).toLocaleString()}\n`;
-      md += `- **Duration**: ${rec.durationSeconds}s\n\n`;
-      md += `#### Synthesized Consensus\n\`\`\`text\n${rec.summary}\n\`\`\`\n\n`;
+      md += `- **Duration**: ${rec.durationSeconds}s\n`;
+      if (rec.workspacePath) {
+        md += `- **Workspace**: \`${redactSensitiveText(rec.workspacePath)}\`\n`;
+      }
+      md += `\n#### Synthesized Consensus\n\`\`\`text\n${redactSensitiveText(rec.summary)}\n\`\`\`\n\n`;
 
       if (rec.laneOutputs && Object.keys(rec.laneOutputs).length > 0) {
         md += `#### Individual Agent Lane Findings\n`;
         for (const [laneId, output] of Object.entries(rec.laneOutputs)) {
-          md += `##### Lane: ${laneId}\n\`\`\`text\n${output}\n\`\`\`\n\n`;
+          const status = rec.laneStatuses?.[laneId]?.state || 'recorded';
+          md += `##### Lane: ${laneId} (${status})\n\`\`\`text\n${redactSensitiveText(output)}\n\`\`\`\n\n`;
         }
       }
       md += `---\n\n`;
@@ -114,6 +132,16 @@ export const RunHistory: React.FC = () => {
           >
             Failed ({history.filter((h) => h.status === 'failed').length})
           </button>
+          <button
+            onClick={() => setFilter('interrupted')}
+            className={`px-2.5 py-1 rounded transition ${
+              filter === 'interrupted'
+                ? 'bg-cyber-800 text-cyber-warning font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Interrupted ({history.filter((h) => h.status === 'interrupted').length})
+          </button>
         </div>
       )}
 
@@ -132,12 +160,25 @@ export const RunHistory: React.FC = () => {
                 <div className="flex items-center gap-2">
                   {record.status === 'success' ? (
                     <CheckCircle className="w-4 h-4 text-cyber-neon" />
+                  ) : record.status === 'interrupted' ? (
+                    <AlertTriangle className="w-4 h-4 text-cyber-warning" />
                   ) : (
                     <XCircle className="w-4 h-4 text-cyber-danger" />
                   )}
                   <span className="font-semibold text-slate-200">{record.pipelineName}</span>
+                  {record.status === 'interrupted' && (
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyber-warning/15 text-cyber-warning border border-cyber-warning/30">
+                      Interrupted
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 text-slate-400 text-[11px]">
+                  {record.workspacePath && (
+                    <span className="hidden sm:flex items-center gap-1 font-mono text-slate-500 max-w-[180px] truncate" title={redactSensitiveText(record.workspacePath)}>
+                      <FolderGit2 className="w-3 h-3 text-cyber-accent shrink-0" />
+                      {redactSensitiveText(record.workspacePath)}
+                    </span>
+                  )}
                   <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     {record.durationSeconds}s

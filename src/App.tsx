@@ -219,7 +219,9 @@ export function App() {
           />
         )}
 
-        {activeTab === 'pipelines' && <PipelineRunner profiles={profiles} />}
+        {activeTab === 'pipelines' && (
+          <PipelineRunner profiles={profiles} workspacePath={workspacePath} />
+        )}
 
         {activeTab === 'quotas' && <QuotaRadar />}
 
