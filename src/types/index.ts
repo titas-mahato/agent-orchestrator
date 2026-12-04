@@ -53,6 +53,7 @@ export interface Pipeline {
   name: string;
   description: string;
   stages: PipelineStage[];
+  workspacePath?: string;
   perLaneTimeoutSeconds?: number;
   partialFailurePolicy?: PartialFailurePolicy;
 }
@@ -73,6 +74,13 @@ export interface RunHistoryRecord {
   status: 'success' | 'failed' | 'interrupted';
   durationSeconds: number;
   summary: string;
+  workspacePath?: string;
+  pipelineSnapshot?: Pipeline;
+  timings?: {
+    startedAt: number;
+    finishedAt: number;
+    durationSeconds: number;
+  };
   laneOutputs?: Record<string, string>;
   laneStatuses?: Record<string, PipelineLaneStatus>;
 }

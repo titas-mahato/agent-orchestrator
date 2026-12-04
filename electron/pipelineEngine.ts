@@ -9,7 +9,7 @@ import type { PTYManager } from './ptyManager.js';
 import type { ProfileRouter } from './profileRouter.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 
 export const MAX_LANE_OUTPUT_CHARS = 4000;
 
@@ -100,9 +100,22 @@ export class PipelineEngine extends EventEmitter {
         .stat(this.historyFile)
         .then(() => true)
         .catch(() => false);
-      if (exists) {
-        const raw = await fs.readFile(this.historyFile, 'utf-8');
-        this.runHistory = JSON.parse(raw);
+      if (!exists) return;
+
+      const raw = await fs.readFile(this.historyFile, 'utf-8');
+      const parsed = JSON.parse(raw);
+
+      if (Array.isArray(parsed)) {
+        this.runHistory = parsed;
+      } else if (parsed?.encrypted && typeof parsed.data === 'string') {
+        if (safeStorage?.isEncryptionAvailable?.()) {
+          const decrypted = safeStorage.decryptString(Buffer.from(parsed.data, 'base64'));
+          this.runHistory = JSON.parse(decrypted);
+        } else {
+          console.warn('[PipelineEngine] safeStorage unavailable; cannot decrypt stored history.');
+        }
+      } else if (Array.isArray(parsed?.records)) {
+        this.runHistory = parsed.records;
       }
     } catch (err) {
       console.warn('[PipelineEngine] Could not load run history:', err);
@@ -444,15 +457,23 @@ export class PipelineEngine extends EventEmitter {
     } finally {
       this.isRunning = false;
       this.activeSessionIds.clear();
-      const durationSeconds = Math.round((Date.now() - startTime) / 1000);
+      const finishedAt = Date.now();
+      const durationSeconds = Math.round((finishedAt - startTime) / 1000);
 
       const record: RunHistoryRecord = {
-        id: `run-${Date.now()}`,
+        id: `run-${finishedAt}`,
         timestamp: startTime,
         pipelineName: pipeline.name,
         status: this.isCancelled ? 'interrupted' : success ? 'success' : 'failed',
         durationSeconds,
         summary: finalSummary || 'Completed pipeline run across active agent lanes.',
+        workspacePath: pipeline.workspacePath,
+        pipelineSnapshot: pipeline,
+        timings: {
+          startedAt: startTime,
+          finishedAt,
+          durationSeconds,
+        },
         laneOutputs: Object.keys(collectedOutputs).length > 0 ? collectedOutputs : undefined,
         laneStatuses: Object.keys(laneStatuses).length > 0 ? { ...laneStatuses } : undefined,
       };
@@ -469,7 +490,21 @@ export class PipelineEngine extends EventEmitter {
 
   private async saveHistory() {
     try {
-      await fs.writeFile(this.historyFile, JSON.stringify(this.runHistory, null, 2), 'utf-8');
+      const json = JSON.stringify(this.runHistory);
+      if (safeStorage?.isEncryptionAvailable?.()) {
+        const encrypted = safeStorage.encryptString(json).toString('base64');
+        await fs.writeFile(
+          this.historyFile,
+          JSON.stringify({ encrypted: true, data: encrypted }, null, 2),
+          'utf-8'
+        );
+      } else {
+        await fs.writeFile(
+          this.historyFile,
+          JSON.stringify({ encrypted: false, records: this.runHistory }, null, 2),
+          'utf-8'
+        );
+      }
     } catch (err) {
       console.error('[PipelineEngine] Save history error:', err);
     }
