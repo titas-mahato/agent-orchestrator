@@ -6,6 +6,7 @@ import { PTYManager } from './ptyManager.js';
 import { ProfileRouter } from './profileRouter.js';
 import { QuotaManager } from './quotaManager.js';
 import { PipelineEngine } from './pipelineEngine.js';
+import { WorktreeManager } from './worktreeManager.js';
 import { redactSensitiveText } from '../src/utils/redactor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +15,8 @@ let mainWindow: BrowserWindow | null = null;
 const ptyManager = new PTYManager();
 const profileRouter = new ProfileRouter();
 const quotaManager = new QuotaManager(profileRouter, ptyManager);
-const pipelineEngine = new PipelineEngine(ptyManager, profileRouter);
+const worktreeManager = new WorktreeManager();
+const pipelineEngine = new PipelineEngine(ptyManager, profileRouter, worktreeManager);
 
 async function createWindow() {
   mainWindow = new BrowserWindow({
@@ -162,10 +164,20 @@ app.whenReady().then(async () => {
     quotaManager.setSchedule(profileId, enabled, time)
   );
 
-  // IPC Handlers: Pipelines
+  // IPC Handlers: Pipelines & Worktrees
   ipcMain.handle('pipeline:run', (_, pipeline) => pipelineEngine.runPipeline(pipeline));
   ipcMain.handle('pipeline:cancel', () => pipelineEngine.cancelPipeline());
   ipcMain.handle('pipeline:history', () => pipelineEngine.getHistory());
+  ipcMain.handle(
+    'worktree:apply-patch',
+    (_, { worktreePath, targetWorkspace, filePath }) =>
+      worktreeManager.applyLanePatch(worktreePath, targetWorkspace, filePath)
+  );
+  ipcMain.handle(
+    'worktree:cleanup',
+    (_, { workspacePath, worktrees }) =>
+      worktreeManager.cleanupRunWorktrees(workspacePath, worktrees)
+  );
 
   createWindow();
 

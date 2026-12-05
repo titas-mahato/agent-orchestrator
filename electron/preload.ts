@@ -26,10 +26,19 @@ export interface ElectronAPI {
   getQuotaSchedules: () => Promise<Record<string, any>>;
   setQuotaSchedule: (profileId: string, enabled: boolean, time: string) => Promise<void>;
 
-  // Pipelines
+  // Pipelines & Worktrees
   runPipeline: (pipeline: Pipeline) => Promise<boolean>;
   cancelPipeline: () => Promise<boolean>;
   getRunHistory: () => Promise<any[]>;
+  applyWorktreePatch: (options: {
+    worktreePath: string;
+    targetWorkspace: string;
+    filePath?: string;
+  }) => Promise<{ ok: boolean; message: string }>;
+  cleanupWorktrees: (options: {
+    workspacePath: string;
+    worktrees: Array<{ worktreePath: string; branchName: string }>;
+  }) => Promise<void>;
   onPipelineProgress: (callback: (data: any) => void) => () => void;
   onPipelineLaneStatus: (
     callback: (data: { lanes: Record<string, PipelineLaneStatus> }) => void
@@ -71,6 +80,8 @@ const api: ElectronAPI = {
   runPipeline: (pipeline) => ipcRenderer.invoke('pipeline:run', pipeline),
   cancelPipeline: () => ipcRenderer.invoke('pipeline:cancel'),
   getRunHistory: () => ipcRenderer.invoke('pipeline:history'),
+  applyWorktreePatch: (options) => ipcRenderer.invoke('worktree:apply-patch', options),
+  cleanupWorktrees: (options) => ipcRenderer.invoke('worktree:cleanup', options),
 
   onPipelineProgress: (callback) => {
     const handler = (_: any, data: any) => callback(data);

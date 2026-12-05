@@ -1,5 +1,6 @@
 import EventEmitter from 'node:events';
 import type {
+  LaneDiffSummary,
   PartialFailurePolicy,
   Pipeline,
   PipelineLaneStatus,
@@ -7,6 +8,7 @@ import type {
 } from '../src/types/index.js';
 import type { PTYManager } from './ptyManager.js';
 import type { ProfileRouter } from './profileRouter.js';
+import { WorktreeManager } from './worktreeManager.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { app, safeStorage } from 'electron';
@@ -70,6 +72,7 @@ export function formatUntrustedLaneBundle(
 export class PipelineEngine extends EventEmitter {
   private ptyManager: PTYManager;
   private profileRouter: ProfileRouter;
+  private worktreeManager: WorktreeManager;
   private isRunning = false;
   private isCancelled = false;
   private activeSessionIds: Set<string> = new Set();
@@ -77,10 +80,15 @@ export class PipelineEngine extends EventEmitter {
   private historyFile: string;
   private runHistory: RunHistoryRecord[] = [];
 
-  constructor(ptyManager: PTYManager, profileRouter: ProfileRouter) {
+  constructor(
+    ptyManager: PTYManager,
+    profileRouter: ProfileRouter,
+    worktreeManager?: WorktreeManager
+  ) {
     super();
     this.ptyManager = ptyManager;
     this.profileRouter = profileRouter;
+    this.worktreeManager = worktreeManager || new WorktreeManager();
     const userData =
       app?.getPath?.('userData') ||
       path.join(process.env.APPDATA || process.cwd(), 'agent-orchestrator');
@@ -139,7 +147,8 @@ export class PipelineEngine extends EventEmitter {
   private async dispatchLane(
     profileId: string,
     promptWithMarker: string,
-    laneStatuses: Record<string, PipelineLaneStatus>
+    laneStatuses: Record<string, PipelineLaneStatus>,
+    cwd?: string
   ): Promise<number> {
     const sessionId = `pipeline-lane-${profileId}`;
     this.exitedEarlySessions.delete(sessionId);
@@ -162,6 +171,7 @@ export class PipelineEngine extends EventEmitter {
       id: sessionId,
       command: profile.command,
       args: profile.args,
+      cwd,
       env,
     });
 
@@ -303,6 +313,8 @@ export class PipelineEngine extends EventEmitter {
 
     const collectedOutputs: Record<string, string> = {};
     const laneStatuses: Record<string, PipelineLaneStatus> = {};
+    const laneWorktrees: Record<string, { worktreePath: string; branchName: string }> = {};
+    const laneDiffs: Record<string, LaneDiffSummary> = {};
     const startOffsets: Record<string, number> = {};
     let lastPromptPrefix = '';
     let lastPromptWithMarker = '';
@@ -326,16 +338,31 @@ export class PipelineEngine extends EventEmitter {
           }
           this.emit('lane:status', { lanes: { ...laneStatuses } });
 
+          if (pipeline.isolateWorktrees && pipeline.workspacePath) {
+            await Promise.all(
+              targets.map(async (profileId) => {
+                const wt = await this.worktreeManager.createLaneWorktree(
+                  pipeline.workspacePath!,
+                  runId,
+                  profileId
+                );
+                if (wt) laneWorktrees[profileId] = wt;
+              })
+            );
+          }
+
           const basePrompt = stage.promptTemplate.trim();
           lastPromptPrefix = basePrompt.slice(0, 28);
           lastPromptWithMarker = `${basePrompt}\n\nWhen finished, output this exact completion token on its own line: ${marker}`;
 
           await Promise.all(
             targets.map(async (profileId) => {
+              const laneCwd = laneWorktrees[profileId]?.worktreePath || pipeline.workspacePath;
               startOffsets[profileId] = await this.dispatchLane(
                 profileId,
                 lastPromptWithMarker,
-                laneStatuses
+                laneStatuses,
+                laneCwd
               );
             })
           );
@@ -364,10 +391,12 @@ export class PipelineEngine extends EventEmitter {
 
             await Promise.all(
               failedTargets.map(async (profileId) => {
+                const laneCwd = laneWorktrees[profileId]?.worktreePath || pipeline.workspacePath;
                 startOffsets[profileId] = await this.dispatchLane(
                   profileId,
                   lastPromptWithMarker,
-                  laneStatuses
+                  laneStatuses,
+                  laneCwd
                 );
               })
             );
@@ -386,6 +415,14 @@ export class PipelineEngine extends EventEmitter {
           for (const profileId of targets) {
             const sessionId = `pipeline-lane-${profileId}`;
             collectedOutputs[profileId] = this.ptyManager.getSessionBuffer(sessionId);
+
+            if (laneWorktrees[profileId]) {
+              laneDiffs[profileId] = await this.worktreeManager.getWorktreeDiff(
+                profileId,
+                laneWorktrees[profileId].worktreePath,
+                laneWorktrees[profileId].branchName
+              );
+            }
           }
 
           const doneTargets = targets.filter((id) => laneStatuses[id]?.state === 'done');
@@ -476,6 +513,7 @@ export class PipelineEngine extends EventEmitter {
         },
         laneOutputs: Object.keys(collectedOutputs).length > 0 ? collectedOutputs : undefined,
         laneStatuses: Object.keys(laneStatuses).length > 0 ? { ...laneStatuses } : undefined,
+        laneDiffs: Object.keys(laneDiffs).length > 0 ? laneDiffs : undefined,
       };
 
       this.runHistory.unshift(record);
