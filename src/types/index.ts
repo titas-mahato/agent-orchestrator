@@ -48,12 +48,29 @@ export interface PipelineStage {
   result?: string;
 }
 
+export interface WorktreeFileDiff {
+  path: string;
+  status: 'modified' | 'added' | 'deleted';
+  diff: string;
+  additions: number;
+  deletions: number;
+}
+
+export interface LaneDiffSummary {
+  profileId: string;
+  worktreePath: string;
+  branchName: string;
+  files: WorktreeFileDiff[];
+  rawPatch: string;
+}
+
 export interface Pipeline {
   id: string;
   name: string;
   description: string;
   stages: PipelineStage[];
   workspacePath?: string;
+  isolateWorktrees?: boolean;
   perLaneTimeoutSeconds?: number;
   partialFailurePolicy?: PartialFailurePolicy;
 }
@@ -83,6 +100,7 @@ export interface RunHistoryRecord {
   };
   laneOutputs?: Record<string, string>;
   laneStatuses?: Record<string, PipelineLaneStatus>;
+  laneDiffs?: Record<string, LaneDiffSummary>;
 }
 
 export interface PromptPreset {
