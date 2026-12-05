@@ -12,9 +12,12 @@ import {
   Cpu,
   Code2,
   Bug,
+  GitBranch,
 } from 'lucide-react';
+import { DiffCompareModal } from './DiffCompareModal.js';
 import type {
   AgentProfile,
+  LaneDiffSummary,
   LaneState,
   PartialFailurePolicy,
   Pipeline,
@@ -73,10 +76,13 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
   const [synthesizerId, setSynthesizerId] = useState<string>('claude-personal');
   const [perLaneTimeout, setPerLaneTimeout] = useState<number>(45);
   const [failurePolicy, setFailurePolicy] = useState<PartialFailurePolicy>('continue_available');
+  const [isolateWorktrees, setIsolateWorktrees] = useState<boolean>(false);
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [progressInfo, setProgressInfo] = useState<{ settled: number; total: number } | null>(null);
   const [laneStatuses, setLaneStatuses] = useState<Record<string, PipelineLaneStatus>>({});
+  const [laneDiffs, setLaneDiffs] = useState<Record<string, LaneDiffSummary> | null>(null);
+  const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [laneOutputs, setLaneOutputs] = useState<Record<string, string> | null>(null);
   const [activeOutputTab, setActiveOutputTab] = useState<string>('consensus');
@@ -115,6 +121,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
     setCurrentStep(1);
     setProgressInfo(null);
     setLaneStatuses({});
+    setLaneDiffs(null);
     setLastResult(null);
     setLaneOutputs(null);
     setActiveOutputTab('consensus');
@@ -124,6 +131,7 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
       name: PIPELINE_BLUEPRINTS.find((b) => b.id === activeBlueprintId)?.label || 'Custom Analysis',
       description: 'Fan out prompt to multiple accounts, wait at join barrier, then synthesize findings.',
       workspacePath: workspacePath || undefined,
+      isolateWorktrees: Boolean(isolateWorktrees && workspacePath),
       perLaneTimeoutSeconds: perLaneTimeout,
       partialFailurePolicy: failurePolicy,
       stages: [
@@ -168,6 +176,9 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
         }
         if (data.record?.laneStatuses) {
           setLaneStatuses(data.record.laneStatuses);
+        }
+        if (data.record?.laneDiffs) {
+          setLaneDiffs(data.record.laneDiffs);
         }
       }
     });
@@ -262,6 +273,25 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
             <option value="retry_failed">Retry failed lanes once</option>
             <option value="stop">Stop pipeline on any failure</option>
           </select>
+        </label>
+
+        <label
+          className={`flex items-center gap-2 ${workspacePath ? 'text-slate-300 cursor-pointer' : 'text-slate-500 cursor-not-allowed'}`}
+          title={
+            workspacePath
+              ? 'Create an isolated git worktree per lane so agents do not overwrite each other'
+              : 'Select a git workspace folder in Terminal Cockpit to enable worktree isolation'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={isolateWorktrees}
+            onChange={(e) => setIsolateWorktrees(e.target.checked)}
+            disabled={isRunning || !workspacePath}
+            className="accent-cyber-accent"
+          />
+          <GitBranch className="w-3.5 h-3.5 text-cyber-accent" />
+          <span>Isolate Git Worktree per Lane</span>
         </label>
       </div>
 
@@ -497,6 +527,15 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {laneDiffs && Object.keys(laneDiffs).length > 0 && (
+                <button
+                  onClick={() => setIsDiffModalOpen(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-cyber-accent/15 hover:bg-cyber-accent/25 text-cyber-accent border border-cyber-accent/40 font-semibold transition"
+                >
+                  <GitBranch className="w-3.5 h-3.5" />
+                  <span>Compare Diffs ({Object.keys(laneDiffs).length})</span>
+                </button>
+              )}
               <span className="text-[11px] font-mono text-slate-500">
                 {activeOutputTab === 'consensus'
                   ? `${lastResult.length} chars`
@@ -530,6 +569,16 @@ export const PipelineRunner: React.FC<PipelineRunnerProps> = ({ profiles, worksp
             </pre>
           </div>
         </div>
+      )}
+
+      {laneDiffs && (
+        <DiffCompareModal
+          isOpen={isDiffModalOpen}
+          onClose={() => setIsDiffModalOpen(false)}
+          laneDiffs={laneDiffs}
+          profiles={profiles}
+          workspacePath={workspacePath}
+        />
       )}
     </div>
   );
