@@ -43,9 +43,21 @@ export interface PipelineStage {
   promptTemplate: string;
   targetProfileIds?: string[]; // IDs of profiles to prompt
   synthesizerProfileId?: string; // Profile that merges results
+  outputVar?: string; // Named variable exposed to downstream stages via {{varName}}
   timeoutSeconds: number;
   status?: 'pending' | 'running' | 'completed' | 'failed';
   result?: string;
+}
+
+export interface PipelineBlueprint {
+  id: string;
+  label: string;
+  description?: string;
+  stages: PipelineStage[];
+  perLaneTimeoutSeconds?: number;
+  partialFailurePolicy?: PartialFailurePolicy;
+  isolateWorktrees?: boolean;
+  isCustom?: boolean;
 }
 
 export interface WorktreeFileDiff {
