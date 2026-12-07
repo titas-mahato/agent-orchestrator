@@ -10,6 +10,7 @@ import {
   buildCompletionMarker,
   detectCompletionMarker,
   formatUntrustedLaneBundle,
+  interpolateStageVariables,
 } from '../electron/pipelineEngine.js';
 
 describe('PipelineEngine helpers', () => {
@@ -53,5 +54,14 @@ describe('PipelineEngine helpers', () => {
     expect(bundle).toContain(shortOutput);
     expect(bundle).toContain('[UNTRUSTED_REFERENCE_DATA lane="codex-agent" truncated="true"]');
     expect(bundle).toContain('[/UNTRUSTED_REFERENCE_DATA]');
+  });
+
+  it('interpolates named stage variables and preserves unknown placeholders', () => {
+    const prompt = 'Summarize {{audit_findings}} and compare with {{unknown_var}}';
+    const result = interpolateStageVariables(prompt, {
+      audit_findings: '0 critical issues',
+    });
+
+    expect(result).toBe('Summarize 0 critical issues and compare with {{unknown_var}}');
   });
 });

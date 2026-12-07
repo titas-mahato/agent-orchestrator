@@ -69,6 +69,18 @@ export function formatUntrustedLaneBundle(
   return bundle;
 }
 
+/**
+ * Replaces named {{variable}} placeholders with outputs produced by earlier stages.
+ */
+export function interpolateStageVariables(
+  template: string,
+  vars: Record<string, string>
+): string {
+  return template.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, (full, key) => {
+    return Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : full;
+  });
+}
+
 export class PipelineEngine extends EventEmitter {
   private ptyManager: PTYManager;
   private profileRouter: ProfileRouter;
@@ -316,6 +328,8 @@ export class PipelineEngine extends EventEmitter {
     const laneWorktrees: Record<string, { worktreePath: string; branchName: string }> = {};
     const laneDiffs: Record<string, LaneDiffSummary> = {};
     const startOffsets: Record<string, number> = {};
+    const stageVars: Record<string, string> = {};
+    let lastTargets: string[] = [];
     let lastPromptPrefix = '';
     let lastPromptWithMarker = '';
     let finalSummary = '';
@@ -333,6 +347,7 @@ export class PipelineEngine extends EventEmitter {
 
         if (stage.type === 'fan_out') {
           const targets = stage.targetProfileIds || [];
+          lastTargets = targets;
           for (const profileId of targets) {
             laneStatuses[profileId] = { profileId, state: 'waiting' };
           }
@@ -341,6 +356,7 @@ export class PipelineEngine extends EventEmitter {
           if (pipeline.isolateWorktrees && pipeline.workspacePath) {
             await Promise.all(
               targets.map(async (profileId) => {
+                if (laneWorktrees[profileId]) return;
                 const wt = await this.worktreeManager.createLaneWorktree(
                   pipeline.workspacePath!,
                   runId,
@@ -351,7 +367,7 @@ export class PipelineEngine extends EventEmitter {
             );
           }
 
-          const basePrompt = stage.promptTemplate.trim();
+          const basePrompt = interpolateStageVariables(stage.promptTemplate.trim(), stageVars);
           lastPromptPrefix = basePrompt.slice(0, 28);
           lastPromptWithMarker = `${basePrompt}\n\nWhen finished, output this exact completion token on its own line: ${marker}`;
 
@@ -368,7 +384,10 @@ export class PipelineEngine extends EventEmitter {
           );
           this.emit('lane:status', { lanes: { ...laneStatuses } });
         } else if (stage.type === 'join_barrier') {
-          const targets = stage.targetProfileIds || [];
+          const targets =
+            stage.targetProfileIds && stage.targetProfileIds.length > 0
+              ? stage.targetProfileIds
+              : lastTargets;
           const timeoutMs =
             (pipeline.perLaneTimeoutSeconds || stage.timeoutSeconds || 45) * 1000;
 
@@ -445,6 +464,16 @@ export class PipelineEngine extends EventEmitter {
             finalSummary = 'Pipeline failed: no agent lanes completed before timeout or exit.';
             break;
           }
+
+          const doneOutputs: Record<string, string> = {};
+          for (const id of doneTargets) {
+            doneOutputs[id] = collectedOutputs[id] || '';
+          }
+          const varName = stage.outputVar?.trim() || 'last_fanout';
+          stageVars[varName] = formatUntrustedLaneBundle(doneOutputs);
+          for (const [id, text] of Object.entries(doneOutputs)) {
+            stageVars[`${varName}_${id}`] = text;
+          }
         } else if (stage.type === 'synthesize') {
           if (this.isCancelled || !success) break;
 
@@ -477,12 +506,19 @@ export class PipelineEngine extends EventEmitter {
               }
             }
 
+            const hadVarRef = /\{\{[a-zA-Z0-9_-]+\}\}/.test(stage.promptTemplate);
+            const interpolatedPrompt = interpolateStageVariables(stage.promptTemplate, stageVars);
             const bundle = formatUntrustedLaneBundle(doneOutputs);
-            const finalPrompt = `${stage.promptTemplate}\n\n${bundle}`;
+            const finalPrompt =
+              hadVarRef || Object.keys(doneOutputs).length === 0
+                ? interpolatedPrompt
+                : `${interpolatedPrompt}\n\n${bundle}`;
             this.ptyManager.write(sessionId, `${finalPrompt}\r`);
 
             await new Promise((r) => setTimeout(r, 3000));
             finalSummary = this.ptyManager.getSessionBuffer(sessionId).slice(-1500);
+            const synthVarName = stage.outputVar?.trim() || 'last_synthesis';
+            stageVars[synthVarName] = finalSummary;
           }
         }
 
