@@ -77,6 +77,15 @@ async function createWindow() {
     }
   });
 
+  quotaManager.on('quota:reset', ({ profileName }: { profileId: string; profileName: string }) => {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: 'Quota Window Reset',
+        body: `${profileName} is ready with a fresh estimated quota window.`,
+      }).show();
+    }
+  });
+
   if (process.env.VITE_DEV_SERVER_URL) {
     await mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
@@ -162,6 +171,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('quota:schedules:get', () => quotaManager.getSchedules());
   ipcMain.handle('quota:schedules:set', (_, { profileId, enabled, time }) =>
     quotaManager.setSchedule(profileId, enabled, time)
+  );
+  ipcMain.handle('quota:missed:get', () => quotaManager.getMissedPrewarms());
+  ipcMain.handle('quota:missed:dismiss', (_, profileId) =>
+    quotaManager.dismissMissedPrewarm(profileId)
+  );
+  ipcMain.handle('quota:missed:catchup', (_, profileId) =>
+    quotaManager.catchUpPrewarm(profileId)
   );
 
   // IPC Handlers: Pipelines & Worktrees

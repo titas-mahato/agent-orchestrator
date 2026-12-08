@@ -25,6 +25,9 @@ export interface ElectronAPI {
   prewarmProfile: (profileId: string) => Promise<boolean>;
   getQuotaSchedules: () => Promise<Record<string, any>>;
   setQuotaSchedule: (profileId: string, enabled: boolean, time: string) => Promise<void>;
+  getMissedPrewarms: () => Promise<any[]>;
+  dismissMissedPrewarm: (profileId: string) => Promise<void>;
+  catchUpPrewarm: (profileId: string) => Promise<boolean>;
 
   // Pipelines & Worktrees
   runPipeline: (pipeline: Pipeline) => Promise<boolean>;
@@ -76,6 +79,9 @@ const api: ElectronAPI = {
   getQuotaSchedules: () => ipcRenderer.invoke('quota:schedules:get'),
   setQuotaSchedule: (profileId, enabled, time) =>
     ipcRenderer.invoke('quota:schedules:set', { profileId, enabled, time }),
+  getMissedPrewarms: () => ipcRenderer.invoke('quota:missed:get'),
+  dismissMissedPrewarm: (profileId) => ipcRenderer.invoke('quota:missed:dismiss', profileId),
+  catchUpPrewarm: (profileId) => ipcRenderer.invoke('quota:missed:catchup', profileId),
 
   runPipeline: (pipeline) => ipcRenderer.invoke('pipeline:run', pipeline),
   cancelPipeline: () => ipcRenderer.invoke('pipeline:cancel'),
