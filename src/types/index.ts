@@ -87,6 +87,13 @@ export interface Pipeline {
   partialFailurePolicy?: PartialFailurePolicy;
 }
 
+export interface MissedPrewarmNotice {
+  profileId: string;
+  profileName: string;
+  scheduledTime: string;
+  date: string;
+}
+
 export interface QuotaCountdown {
   profileId: string;
   profileName: string;
@@ -94,6 +101,7 @@ export interface QuotaCountdown {
   windowExpires: number;
   remainingMs: number;
   isPrewarmed: boolean;
+  recentUsage?: Array<{ date: string; count: number }>;
 }
 
 export interface RunHistoryRecord {
