@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, Notification } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Notification, session } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,13 @@ import { QuotaManager } from './quotaManager.js';
 import { PipelineEngine } from './pipelineEngine.js';
 import { WorktreeManager } from './worktreeManager.js';
 import { redactSensitiveText } from '../src/utils/redactor.js';
+import {
+  isAllowedNavigationUrl,
+  isNonEmptyString,
+  validatePtyCreatePayload,
+  validatePtyResizePayload,
+  validatePtyWritePayload,
+} from './ipcValidator.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,10 +40,19 @@ async function createWindow() {
     },
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
-      sandbox: false,
+      sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
     },
+  });
+
+  // Block external navigation and new popup windows
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isAllowedNavigationUrl(targetUrl, process.env.VITE_DEV_SERVER_URL)) {
+      event.preventDefault();
+      console.warn(`[Security] Blocked external navigation to: ${targetUrl}`);
+    }
   });
 
   // Forward PTY output events to renderer
@@ -95,11 +111,30 @@ async function createWindow() {
 
 // App lifecycle
 app.whenReady().then(async () => {
+  // Enforce Content Security Policy
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+    const csp = isDev
+      ? "default-src 'self' http://localhost:* ws://localhost:*; script-src 'self' 'unsafe-inline' http://localhost:*; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none';"
+      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none';";
+
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+
   await profileRouter.init();
   await quotaManager.init();
 
-  // IPC Handlers: PTY
-  ipcMain.handle('pty:create', async (_, { id, profileId, cols, rows, cwd }) => {
+  // IPC Handlers: PTY (strictly validated)
+  ipcMain.handle('pty:create', async (_, payload) => {
+    const check = validatePtyCreatePayload(payload);
+    if (!check.valid) return false;
+    const { id, profileId, cols, rows, cwd } = payload;
+
     const profile = profileRouter.getProfiles().find((p) => p.id === profileId);
     if (!profile) return false;
 
@@ -117,16 +152,19 @@ app.whenReady().then(async () => {
     });
   });
 
-  ipcMain.on('pty:write', (_, { id, data }) => {
-    ptyManager.write(id, data);
+  ipcMain.on('pty:write', (_, payload) => {
+    if (!validatePtyWritePayload(payload)) return;
+    ptyManager.write(payload.id, payload.data);
   });
 
-  ipcMain.on('pty:resize', (_, { id, cols, rows }) => {
-    ptyManager.resize(id, cols, rows);
+  ipcMain.on('pty:resize', (_, payload) => {
+    if (!validatePtyResizePayload(payload)) return;
+    ptyManager.resize(payload.id, payload.cols, payload.rows);
   });
 
-  ipcMain.on('pty:kill', (_, { id }) => {
-    ptyManager.killSession(id);
+  ipcMain.on('pty:kill', (_, payload) => {
+    if (!payload || !isNonEmptyString(payload.id, 128)) return;
+    ptyManager.killSession(payload.id);
   });
 
   // IPC Handlers: Workspace & File Dialogs
