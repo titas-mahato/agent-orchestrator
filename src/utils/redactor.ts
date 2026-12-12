@@ -24,3 +24,21 @@ export function redactSensitiveText(input: string): string {
     .replace(/\/Users\/[^\/\s"']+/g, '<USER_HOME>')
     .replace(/\/home\/[^\/\s"']+/g, '<USER_HOME>');
 }
+
+const TOKEN_PATTERNS: RegExp[] = [
+  /sk-ant-[A-Za-z0-9\-_]{10,}/i,
+  /sk-(?:proj-)?[A-Za-z0-9\-_]{16,}/i,
+  /github_pat_[A-Za-z0-9_]{16,}/i,
+  /gh[pousr]_[A-Za-z0-9]{16,}/i,
+  /AIza[0-9A-Za-z\-_]{16,}/,
+  /Bearer\s+[A-Za-z0-9\-._~+/]+=*/i,
+  /(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|API_KEY|TOKEN)\s*=/i,
+];
+
+/**
+ * Returns true if a profile field appears to contain a secret, API key, or token assignment.
+ */
+export function looksLikeSecretOrToken(value: string): boolean {
+  if (!value) return false;
+  return TOKEN_PATTERNS.some((re) => re.test(value));
+}
