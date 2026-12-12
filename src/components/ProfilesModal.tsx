@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Key, Folder, ShieldCheck } from 'lucide-react';
+import { X, Plus, Trash2, ShieldCheck, AlertCircle } from 'lucide-react';
 import type { AgentProfile, AgentType } from '../types/index.js';
+import { looksLikeSecretOrToken } from '../utils/redactor.js';
 
 interface ProfilesModalProps {
   profiles: AgentProfile[];
@@ -18,10 +19,12 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
   onDeleteProfile,
 }) => {
   const [editingProfile, setEditingProfile] = useState<Partial<AgentProfile> | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleStartAdd = () => {
+    setValidationError(null);
     setEditingProfile({
       id: `profile-${Date.now()}`,
       name: 'New Agent Account',
@@ -32,9 +35,21 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
     });
   };
 
-  const handleSave = () => {
-    if (!editingProfile?.name || !editingProfile?.id) return;
-    onSaveProfile(editingProfile as AgentProfile);
+  const handleSave = async () => {
+    if (!editingProfile?.name?.trim() || !editingProfile?.id || !editingProfile?.command?.trim()) {
+      setValidationError('Display name and executable command are required.');
+      return;
+    }
+    const fields = [editingProfile.name, editingProfile.command, editingProfile.configDir || ''];
+    if (fields.some((f) => looksLikeSecretOrToken(f))) {
+      setValidationError(
+        'Token-shaped input rejected. Never store API keys here — only commands, flags, and folder paths.'
+      );
+      return;
+    }
+
+    setValidationError(null);
+    await onSaveProfile(editingProfile as AgentProfile);
     setEditingProfile(null);
   };
 
@@ -46,10 +61,10 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
           <div>
             <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-cyber-accent" />
-              Agent Profiles & Multi-Account Sandbox
+              Agent Profiles &amp; Environment-Folder Separation
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Each profile runs inside an isolated config directory so tokens never collide.
+              Each profile sets an isolated config folder (<code className="text-cyber-accent">CLAUDE_CONFIG_DIR</code>, <code className="text-cyber-accent">CODEX_HOME</code>, etc.). This is folder separation, not OS/container isolation.
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-200 p-1">
@@ -59,6 +74,12 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
 
         {/* Profiles List / Form */}
         <div className="flex-1 overflow-y-auto py-4 flex flex-col gap-3">
+          {validationError && (
+            <div className="px-3 py-2 rounded bg-cyber-danger/10 border border-cyber-danger/40 text-cyber-danger text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{validationError}</span>
+            </div>
+          )}
           {editingProfile ? (
             <div className="bg-cyber-950 p-4 rounded-lg border border-cyber-700 flex flex-col gap-3 text-xs">
               <h3 className="font-semibold text-slate-200 text-sm">Configure Account Profile</h3>
