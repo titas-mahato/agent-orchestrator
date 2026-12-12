@@ -2,6 +2,34 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { app } from 'electron';
 import type { AgentProfile } from '../src/types/index.js';
+import { looksLikeSecretOrToken } from '../src/utils/redactor.js';
+
+export function validateProfileInput(profile: AgentProfile): {
+  valid: boolean;
+  reason?: string;
+} {
+  if (!profile || !profile.id?.trim() || !profile.name?.trim() || !profile.command?.trim()) {
+    return { valid: false, reason: 'Profile ID, name, and executable command are required.' };
+  }
+
+  const fieldsToCheck: Array<[string, string | undefined]> = [
+    ['name', profile.name],
+    ['command', profile.command],
+    ['configDir', profile.configDir],
+    ...(profile.args || []).map((a, i): [string, string] => [`args[${i}]`, a]),
+  ];
+
+  for (const [field, val] of fieldsToCheck) {
+    if (val && looksLikeSecretOrToken(val)) {
+      return {
+        valid: false,
+        reason: `Rejected "${field}": looks like an API key or token. Only paths, commands, and flags are allowed.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
 
 export class ProfileRouter {
   private userDataPath: string;
@@ -70,6 +98,11 @@ export class ProfileRouter {
   }
 
   public async saveProfile(profile: AgentProfile): Promise<void> {
+    const check = validateProfileInput(profile);
+    if (!check.valid) {
+      throw new Error(check.reason || 'Invalid profile input');
+    }
+
     const idx = this.profiles.findIndex((p) => p.id === profile.id);
     if (idx >= 0) {
       this.profiles[idx] = profile;
