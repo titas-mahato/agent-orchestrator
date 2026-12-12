@@ -52,6 +52,7 @@ interface BroadcastBarProps {
 export const BroadcastBar: React.FC<BroadcastBarProps> = ({ sessions, profiles, workspacePath, onBroadcast }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [promptText, setPromptText] = useState('');
+  const [confirmAllPending, setConfirmAllPending] = useState(false);
   const [promptHistory, setPromptHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [customPresets, setCustomPresets] = useState<PromptPreset[]>(() => {
@@ -116,12 +117,21 @@ export const BroadcastBar: React.FC<BroadcastBarProps> = ({ sessions, profiles, 
 
   const handleSend = async () => {
     if (!promptText.trim()) return;
+
+    const isBroadcastingToAll =
+      sessions.length > 1 && effectiveSelected.length === sessions.length;
+    if (isBroadcastingToAll && !confirmAllPending) {
+      setConfirmAllPending(true);
+      return;
+    }
+
     const expanded = await expandMacros(promptText);
     onBroadcast(effectiveSelected, expanded);
 
     // Save to history
     setPromptHistory((prev) => [promptText, ...prev.slice(0, 20)]);
     setHistoryIndex(-1);
+    setConfirmAllPending(false);
     setPromptText('');
   };
 
@@ -288,7 +298,10 @@ export const BroadcastBar: React.FC<BroadcastBarProps> = ({ sessions, profiles, 
         <div className="relative flex-1">
           <textarea
             value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
+            onChange={(e) => {
+              setPromptText(e.target.value);
+              if (confirmAllPending) setConfirmAllPending(false);
+            }}
             onKeyDown={handleKeyDown}
             placeholder="Broadcast prompt to selected agent lanes... (use {{workspace}}, {{clipboard}}, etc.)"
             rows={1}
@@ -296,7 +309,10 @@ export const BroadcastBar: React.FC<BroadcastBarProps> = ({ sessions, profiles, 
           />
           {promptText && (
             <button
-              onClick={() => setPromptText('')}
+              onClick={() => {
+                setPromptText('');
+                setConfirmAllPending(false);
+              }}
               className="absolute right-2.5 top-2.5 text-slate-500 hover:text-slate-300 transition"
               title="Clear input"
             >
@@ -305,14 +321,31 @@ export const BroadcastBar: React.FC<BroadcastBarProps> = ({ sessions, profiles, 
           )}
         </div>
 
-        <button
-          onClick={handleSend}
-          disabled={!promptText.trim()}
-          className="px-4 py-2 bg-cyber-accent hover:bg-cyan-400 disabled:opacity-40 disabled:hover:bg-cyber-accent text-cyber-950 font-semibold text-sm rounded flex items-center gap-1.5 transition shadow-[0_0_15px_rgba(0,240,255,0.3)]"
-        >
-          <Send className="w-4 h-4" />
-          <span>Broadcast</span>
-        </button>
+        {confirmAllPending ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={handleSend}
+              className="px-3.5 py-2 bg-cyber-warning hover:bg-amber-400 text-cyber-950 font-bold text-xs rounded transition"
+            >
+              Confirm All ({effectiveSelected.length})
+            </button>
+            <button
+              onClick={() => setConfirmAllPending(false)}
+              className="px-2.5 py-2 bg-cyber-800 hover:bg-cyber-700 text-slate-300 text-xs rounded border border-cyber-700 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={handleSend}
+            disabled={!promptText.trim()}
+            className="px-4 py-2 bg-cyber-accent hover:bg-cyan-400 disabled:opacity-40 disabled:hover:bg-cyber-accent text-cyber-950 font-semibold text-sm rounded flex items-center gap-1.5 transition shadow-[0_0_15px_rgba(0,240,255,0.3)]"
+          >
+            <Send className="w-4 h-4" />
+            <span>Broadcast</span>
+          </button>
+        )}
       </div>
     </div>
   );
