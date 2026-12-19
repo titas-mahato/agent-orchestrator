@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { Trash2, Copy, AlertOctagon, Check, Download, Maximize2, Minimize2 } from 'lucide-react';
+import { Trash2, Copy, AlertOctagon, Check, Download, Maximize2, Minimize2, Search, X } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
-import type { TerminalThemeName } from '../types/index.js';
+import type { SessionStatus, TerminalThemeName } from '../types/index.js';
+import { detectAttentionPrompt } from '../utils/attention.js';
 
 const TERMINAL_THEMES: Record<TerminalThemeName, any> = {
   cyberpunk: {
@@ -103,6 +104,7 @@ interface TerminalViewProps {
   themeName?: TerminalThemeName;
   isMaximized?: boolean;
   onToggleMaximize?: () => void;
+  onStatusChange?: (status: SessionStatus) => void;
   onData?: (data: string) => void;
 }
 
@@ -113,11 +115,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   themeName = 'cyberpunk',
   isMaximized = false,
   onToggleMaximize,
+  onStatusChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatchInfo, setSearchMatchInfo] = useState<string>('');
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -127,6 +133,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: 'bar',
+      scrollback: 5000,
       fontSize,
       fontFamily: "'Fira Code', 'JetBrains Mono', Consolas, monospace",
       theme: termTheme,
@@ -140,17 +147,44 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     termRef.current = term;
     fitAddonRef.current = fitAddon;
 
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
     // Send user keystrokes to Electron PTY backend
     const disposable = term.onData((data) => {
       (window as any).electronAPI?.writeSession(sessionId, data);
     });
 
-    // Listen for incoming data from PTY
-    const cleanupListener = (window as any).electronAPI?.onSessionData(({ id, data }: { id: string; data: string }) => {
-      if (id === sessionId) {
-        term.write(data);
+    // Listen for incoming data from PTY & detect permission prompts
+    const cleanupListener = (window as any).electronAPI?.onSessionData(
+      ({ id, data }: { id: string; data: string }) => {
+        if (id === sessionId) {
+          term.write(data);
+          if (idleTimer) clearTimeout(idleTimer);
+
+          if (detectAttentionPrompt(data)) {
+            onStatusChange?.('waiting_input');
+            (window as any).electronAPI?.sendNotification({
+              title: 'Agent Waiting for Input',
+              body: 'A terminal lane paused on a confirmation or permission prompt.',
+            });
+          } else {
+            onStatusChange?.('running');
+            idleTimer = setTimeout(() => {
+              onStatusChange?.('idle');
+            }, 1500);
+          }
+        }
       }
-    });
+    );
+
+    const cleanupExit = (window as any).electronAPI?.onSessionExit(
+      ({ id }: { id: string }) => {
+        if (id === sessionId) {
+          if (idleTimer) clearTimeout(idleTimer);
+          onStatusChange?.('exited');
+        }
+      }
+    );
 
     const handleResize = () => {
       if (fitAddonRef.current && termRef.current) {
@@ -166,9 +200,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      if (idleTimer) clearTimeout(idleTimer);
       window.removeEventListener('resize', handleResize);
       disposable.dispose();
       cleanupListener?.();
+      cleanupExit?.();
       term.dispose();
     };
   }, [sessionId]);
@@ -220,10 +256,68 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     await (window as any).electronAPI?.exportSessionLog(sessionId, content);
   };
 
+  const handleFindInScrollback = (query: string) => {
+    setSearchQuery(query);
+    if (!termRef.current || !query.trim()) {
+      setSearchMatchInfo('');
+      return;
+    }
+    const buf = termRef.current.buffer.active;
+    const needle = query.toLowerCase();
+    const matches: number[] = [];
+    for (let i = 0; i < buf.length; i++) {
+      const line = buf.getLine(i)?.translateToString(true) || '';
+      if (line.toLowerCase().includes(needle)) {
+        matches.push(i);
+      }
+    }
+    if (matches.length > 0) {
+      termRef.current.scrollToLine(matches[matches.length - 1]);
+      setSearchMatchInfo(`${matches.length} match${matches.length > 1 ? 'es' : ''}`);
+    } else {
+      setSearchMatchInfo('0 matches');
+    }
+  };
+
   return (
     <div className="relative group w-full h-full bg-[#0b0f19] p-2 overflow-hidden rounded border border-cyber-800">
+      {/* Terminal Search Bar */}
+      {showSearch && (
+        <div className="absolute top-2 left-3 z-30 flex items-center gap-1.5 bg-cyber-900/95 border border-cyber-700 rounded px-2 py-1 text-xs shadow-xl">
+          <Search className="w-3.5 h-3.5 text-cyber-accent" />
+          <input
+            type="text"
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => handleFindInScrollback(e.target.value)}
+            placeholder="Search scrollback..."
+            className="bg-transparent text-slate-100 placeholder-slate-500 focus:outline-none w-40 font-mono text-xs"
+          />
+          {searchMatchInfo && (
+            <span className="text-[10px] font-mono text-cyber-neon">{searchMatchInfo}</span>
+          )}
+          <button
+            onClick={() => {
+              setShowSearch(false);
+              setSearchQuery('');
+              setSearchMatchInfo('');
+            }}
+            className="text-slate-400 hover:text-slate-200"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Quick Action Floating Bar */}
       <div className="absolute top-2 right-4 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-cyber-900/90 backdrop-blur-sm border border-cyber-700/60 rounded px-1.5 py-1 text-slate-300 shadow-lg">
+        <button
+          onClick={() => setShowSearch((s) => !s)}
+          title="Search terminal scrollback"
+          className="p-1 hover:text-cyber-accent rounded hover:bg-cyber-800 transition"
+        >
+          <Search className="w-3.5 h-3.5" />
+        </button>
         {onToggleMaximize && (
           <button
             onClick={onToggleMaximize}

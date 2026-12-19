@@ -6,7 +6,7 @@ import { QuotaRadar } from './components/QuotaRadar.js';
 import { RunHistory } from './components/RunHistory.js';
 import { ProfilesModal } from './components/ProfilesModal.js';
 import { CommandPalette } from './components/CommandPalette.js';
-import type { AgentProfile, AgentSession } from './types/index.js';
+import type { AgentProfile, AgentSession, SessionStatus } from './types/index.js';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'cockpit' | 'pipelines' | 'quotas' | 'history'>('cockpit');
@@ -46,12 +46,36 @@ export function App() {
     refreshProfiles();
   }, []);
 
-  // Launch initial session on boot if none active
+  const [hasRestoredSessions, setHasRestoredSessions] = useState(false);
+
+  // Restore saved lanes on boot (or launch first profile)
   useEffect(() => {
-    if (profiles.length > 0 && sessions.length === 0) {
-      handleAddSession(profiles[0].id);
+    if (profiles.length > 0 && !hasRestoredSessions) {
+      setHasRestoredSessions(true);
+      let savedIds: string[] = [];
+      try {
+        const raw = localStorage.getItem('agent_orchestrator_saved_lanes');
+        if (raw) savedIds = JSON.parse(raw);
+      } catch {}
+
+      const validIds = savedIds.filter((id) => profiles.some((p) => p.id === id));
+      const toLaunch = validIds.length > 0 ? validIds : [profiles[0].id];
+      toLaunch.forEach((profileId, idx) => {
+        setTimeout(() => {
+          handleAddSession(profileId);
+        }, idx * 80);
+      });
     }
-  }, [profiles]);
+  }, [profiles, hasRestoredSessions]);
+
+  // Persist open lane profile IDs for session restore
+  useEffect(() => {
+    if (!hasRestoredSessions) return;
+    localStorage.setItem(
+      'agent_orchestrator_saved_lanes',
+      JSON.stringify(sessions.map((s) => s.profileId))
+    );
+  }, [sessions, hasRestoredSessions]);
 
   const handleSelectWorkspace = async () => {
     const dir = await (window as any).electronAPI?.selectWorkspaceDirectory();
@@ -98,6 +122,25 @@ export function App() {
   const handleClearAllSessions = () => {
     sessions.forEach((s) => (window as any).electronAPI?.killSession(s.id));
     setSessions([]);
+  };
+
+  const handleReorderSessions = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx) return;
+    setSessions((prev) => {
+      if (fromIdx < 0 || toIdx < 0 || fromIdx >= prev.length || toIdx >= prev.length) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const handleSessionStatusChange = (sessionId: string, status: SessionStatus) => {
+    setSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, status, lastOutputAt: Date.now() } : s))
+    );
   };
 
   const handleBroadcast = (sessionIds: string[], text: string) => {
@@ -215,6 +258,8 @@ export function App() {
             onSelectWorkspace={handleSelectWorkspace}
             onAddSession={handleAddSession}
             onCloseSession={handleCloseSession}
+            onReorderSessions={handleReorderSessions}
+            onSessionStatusChange={handleSessionStatusChange}
             onBroadcast={handleBroadcast}
           />
         )}

@@ -12,7 +12,7 @@ export interface AgentProfile {
   color: string;
 }
 
-export type SessionStatus = 'starting' | 'idle' | 'running' | 'settled' | 'exited';
+export type SessionStatus = 'starting' | 'idle' | 'running' | 'waiting_input' | 'settled' | 'exited';
 
 export interface AgentSession {
   id: string;
