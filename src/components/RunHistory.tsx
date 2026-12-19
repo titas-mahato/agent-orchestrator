@@ -98,6 +98,53 @@ export const RunHistory: React.FC = () => {
         )}
       </div>
 
+      {/* Telemetry Summary Bar */}
+      {history.length > 0 && (() => {
+        const avgDuration = Math.round(
+          history.reduce((sum, r) => sum + (r.durationSeconds || 0), 0) / history.length
+        );
+        const failedRuns = history.filter((r) => r.status === 'failed').length;
+        const failureRate = Math.round((failedRuns / history.length) * 100);
+
+        let fastestLane = 'N/A';
+        let fastestMs = Infinity;
+        for (const rec of history) {
+          if (!rec.laneStatuses) continue;
+          for (const [laneId, st] of Object.entries(rec.laneStatuses)) {
+            if (st.state === 'done' && st.startedAt && st.finishedAt) {
+              const dur = st.finishedAt - st.startedAt;
+              if (dur >= 0 && dur < fastestMs) {
+                fastestMs = dur;
+                fastestLane = `${laneId} (${(dur / 1000).toFixed(1)}s)`;
+              }
+            }
+          }
+        }
+
+        return (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5 text-xs">
+            <div className="p-3 rounded-lg bg-cyber-900 border border-cyber-800">
+              <div className="text-slate-400 text-[11px]">Total Runs</div>
+              <div className="text-base font-mono font-bold text-slate-100">{history.length}</div>
+            </div>
+            <div className="p-3 rounded-lg bg-cyber-900 border border-cyber-800">
+              <div className="text-slate-400 text-[11px]">Avg Duration</div>
+              <div className="text-base font-mono font-bold text-cyber-accent">{avgDuration}s</div>
+            </div>
+            <div className="p-3 rounded-lg bg-cyber-900 border border-cyber-800">
+              <div className="text-slate-400 text-[11px]">Fastest Lane</div>
+              <div className="text-sm font-mono font-bold text-cyber-neon truncate" title={fastestLane}>
+                {fastestLane}
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-cyber-900 border border-cyber-800">
+              <div className="text-slate-400 text-[11px]">Failure Rate</div>
+              <div className="text-base font-mono font-bold text-slate-100">{failureRate}%</div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Filter Tabs */}
       {history.length > 0 && (
         <div className="flex items-center gap-2 mb-4 text-xs">
