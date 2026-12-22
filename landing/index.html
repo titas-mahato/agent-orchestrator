@@ -7,22 +7,27 @@
   <meta name="description" content="Run Claude Code, Codex CLI, and Gemini CLI in isolated git worktrees on the same task, compare side-by-side diffs, and merge the best patch." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="bg-grid"></div>
 
+  <!-- Sticky Header with Scroll-Spy -->
   <header class="navbar">
     <div class="container nav-inner">
       <a href="#" class="brand">
         <span class="brand-icon">&gt;_</span>
-        <span>Agent Orchestrator</span>
+        <span class="brand-text">
+          <strong>Agent Orchestrator</strong>
+          <small>v1.0 &bull; MIT Desktop Cockpit</small>
+        </span>
       </a>
-      <nav class="nav-links">
-        <a href="#workflow">How It Works</a>
-        <a href="#guarantees">Honest Guarantees</a>
-        <a href="#install">Quick Start</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#workflow" data-spy="workflow">Workflow</a>
+        <a href="#guarantees" data-spy="guarantees">Guarantees</a>
+        <a href="#architecture" data-spy="architecture">Architecture</a>
+        <a href="#install" data-spy="install">Quick Start</a>
       </nav>
       <div class="nav-actions">
         <a href="https://github.com/titas-mahato/agent-orchestrator/releases" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Download (Win)</a>
@@ -32,11 +37,12 @@
   </header>
 
   <main>
+    <!-- Hero + Interactive Diff Merge Preview -->
     <section class="hero">
       <div class="container">
         <div class="hero-badge">
           <span class="pulse-dot"></span>
-          <span>Windows 10/11 Tested &bull; Isolated Git Worktrees &bull; MIT</span>
+          <span>Windows 10/11 Tested &bull; macOS/Linux Experimental</span>
         </div>
 
         <h1>
@@ -50,11 +56,17 @@
 
         <div class="hero-ctas">
           <a href="#install" class="btn btn-primary">Run Locally</a>
-          <a href="https://github.com/titas-mahato/agent-orchestrator/blob/main/LIMITATIONS.md" target="_blank" rel="noreferrer" class="btn btn-secondary">Read Limitations</a>
+          <a href="https://github.com/titas-mahato/agent-orchestrator/blob/main/LIMITATIONS.md" target="_blank" rel="noreferrer" class="btn btn-secondary">Read LIMITATIONS.md</a>
         </div>
 
-        <!-- Interactive Worktree & Diff Story Showcase -->
-        <div id="workflow" class="app-window">
+        <ul class="guarantee-strip">
+          <li><span class="check-icon">&#10003;</span> Isolated git worktree per lane</li>
+          <li><span class="check-icon">&#10003;</span> Completion-marker verification</li>
+          <li><span class="check-icon">&#10003;</span> Local-only, zero cloud backend</li>
+        </ul>
+
+        <!-- Interactive Worktree & Diff Preview -->
+        <div class="app-window">
           <div class="window-titlebar">
             <div class="traffic-lights">
               <span class="tl-red"></span>
@@ -62,8 +74,8 @@
               <span class="tl-green"></span>
             </div>
             <div class="window-tabs" role="tablist">
-              <button class="window-tab active" data-tab="diff">1. Side-by-Side Diff Merge</button>
-              <button class="window-tab" data-tab="pipeline">2. Trustworthy Pipeline</button>
+              <button class="window-tab active" data-tab="diff">Side-by-Side Diff Merge</button>
+              <button class="window-tab" data-tab="pipeline">Lane State Telemetry</button>
             </div>
             <span class="mono-tag">orch/run-1/claude vs codex</span>
           </div>
@@ -78,7 +90,10 @@
                   </div>
                   <pre class="diff-code"><span class="diff-ctx">  // src/auth/verify.ts</span>
 <span class="diff-del">- return signature === expected;</span>
-<span class="diff-add">+ return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));</span></pre>
+<span class="diff-add">+ return crypto.timingSafeEqual(
++   Buffer.from(signature),
++   Buffer.from(expected)
++ );</span></pre>
                 </div>
 
                 <div class="diff-pane">
@@ -88,28 +103,39 @@
                   </div>
                   <pre class="diff-code"><span class="diff-ctx">  // src/auth/verify.ts</span>
 <span class="diff-del">- jwt.verify(token, secret);</span>
-<span class="diff-add">+ jwt.verify(token, secret, { clockTolerance: 5 });</span></pre>
+<span class="diff-add">+ jwt.verify(token, secret, {
++   clockTolerance: 5
++ });</span></pre>
                 </div>
               </div>
               <p id="mergeStatus" class="merge-status">Select a lane patch above to preview applying it cleanly to your main workspace.</p>
             </div>
 
             <div id="panel-pipeline" class="preview-panel">
-              <div class="pipeline-flow">
-                <div class="stage-card">
-                  <div class="stage-num">Isolated Worktrees</div>
-                  <h4>Zero File Collisions</h4>
-                  <p>Each lane runs inside <code>.orchestrator-worktrees/&lt;run&gt;/&lt;lane&gt;</code> on its own branch.</p>
+              <div class="lane-status-list">
+                <div class="lane-status-row">
+                  <span class="lane-letter">A</span>
+                  <div class="lane-info">
+                    <strong>Claude Code (Personal)</strong>
+                    <small>branch: orch/run-1/claude-personal</small>
+                  </div>
+                  <span class="state-pill state-done">DONE &bull; marker matched</span>
                 </div>
-                <div class="stage-card">
-                  <div class="stage-num">Completion Markers</div>
-                  <h4>Real Done Signals</h4>
-                  <p>Detects explicit <code>[[AGENT_DONE:...]]</code> markers, per-lane timeouts, and early exits.</p>
+                <div class="lane-status-row">
+                  <span class="lane-letter lane-letter-b">B</span>
+                  <div class="lane-info">
+                    <strong>Codex CLI (Work)</strong>
+                    <small>branch: orch/run-1/codex-agent</small>
+                  </div>
+                  <span class="state-pill state-working">WORKING &bull; 18s / 45s</span>
                 </div>
-                <div class="stage-card">
-                  <div class="stage-num">Encrypted Journal</div>
-                  <h4>SafeStorage + Redaction</h4>
-                  <p>History is encrypted at rest and API keys/home paths are scrubbed from exports.</p>
+                <div class="lane-status-row">
+                  <span class="lane-letter lane-letter-c">C</span>
+                  <div class="lane-info">
+                    <strong>Synthesizer Handoff</strong>
+                    <small>awaits [UNTRUSTED_REFERENCE_DATA] bundle</small>
+                  </div>
+                  <span class="state-pill state-waiting">WAITING</span>
                 </div>
               </div>
             </div>
@@ -118,42 +144,213 @@
       </div>
     </section>
 
-    <section id="guarantees" class="section">
+    <!-- Vertical Numbered Workflow Stepper -->
+    <section id="workflow" class="section section-ruled">
       <div class="container">
-        <div class="section-header">
-          <div class="section-eyebrow">Transparency First</div>
-          <h2>Honest Guarantees &amp; Scope</h2>
-          <p>We state clearly what the app guarantees and what it does not cover.</p>
+        <div class="section-split-intro">
+          <div>
+            <div class="section-eyebrow">End-to-End Flow</div>
+            <h2>Four Steps From Prompt to Merged Patch</h2>
+          </div>
+          <p>
+            Every parallel pipeline run follows explicit stages with per-lane timeouts, cancellation, and diff isolation — no hidden background edits to your main branch.
+          </p>
         </div>
 
-        <div class="features-grid">
-          <article class="feature-card">
-            <h3>Git Worktree Isolation</h3>
-            <p>Each pipeline lane edits its own git worktree branch. Diffs are inspected side-by-side before anything touches your main working tree.</p>
-          </article>
-          <article class="feature-card">
-            <h3>Env-Folder Separation</h3>
-            <p>Profiles isolate CLI config directories (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>) and reject token-shaped inputs — it is folder separation, not OS containerization.</p>
-          </article>
-          <article class="feature-card">
-            <h3>Encrypted History &amp; Estimates</h3>
-            <p>Run logs are encrypted with Electron <code>safeStorage</code> and redacted on export. Quota Radar countdowns are local estimates, not provider API telemetry.</p>
-          </article>
+        <ol class="stepper">
+          <li class="step-row">
+            <span class="step-num">01</span>
+            <div class="step-body">
+              <h3>Choose Workspace &amp; Profiles</h3>
+              <p>Select your git repository directory and pick the local CLI accounts you want to run. Each profile maps to its own config folder.</p>
+            </div>
+            <span class="action-pill">Select</span>
+          </li>
+          <li class="step-row">
+            <span class="step-num">02</span>
+            <div class="step-body">
+              <h3>Fan Out in Isolated Worktrees</h3>
+              <p>Enable <code>Isolate Git Worktree per Lane</code> so each agent edits a dedicated branch under <code>.orchestrator-worktrees/</code> concurrently.</p>
+            </div>
+            <span class="action-pill">Isolate</span>
+          </li>
+          <li class="step-row">
+            <span class="step-num">03</span>
+            <div class="step-body">
+              <h3>Verify Markers &amp; Handle Failures</h3>
+              <p>The join barrier waits for <code>[[AGENT_DONE:&lt;runId&gt;]]</code> markers rather than silence alone, letting you stop, retry failed lanes, or continue with finished ones.</p>
+            </div>
+            <span class="action-pill">Verify</span>
+          </li>
+          <li class="step-row">
+            <span class="step-num">04</span>
+            <div class="step-body">
+              <h3>Compare Diffs &amp; Merge</h3>
+              <p>Inspect changed files side-by-side in <code>DiffCompareModal</code>, apply individual files or an entire lane patch, then clean up temporary worktrees.</p>
+            </div>
+            <span class="action-pill">Merge</span>
+          </li>
+        </ol>
+
+        <div class="note-callout">
+          <div class="note-callout-body">
+            <strong>Tip for non-git folders:</strong> Worktree isolation requires a git repository. On plain folders, lanes share the same working directory and you should run read-only prompts (reviews, audits, plans).
+          </div>
+          <span class="breadcrumb-pill">Pipelines &rarr; Isolate Git Worktree</span>
         </div>
       </div>
     </section>
 
-    <section id="install" class="section">
+    <!-- Master-Detail Assurance Matrix -->
+    <section id="guarantees" class="section section-ruled">
       <div class="container">
-        <div class="code-card">
-          <h3>Quick Start (Windows 10/11)</h3>
-          <p class="card-desc">Requires Node.js &ge; 20 and pnpm &ge; 10. macOS and Linux are currently experimental.</p>
-          <div class="code-block">
-            <button type="button" class="copy-btn" data-copy="git clone https://github.com/titas-mahato/agent-orchestrator.git&#10;cd agent-orchestrator&#10;pnpm install&#10;pnpm dev">Copy</button>
-            <pre>git clone https://github.com/titas-mahato/agent-orchestrator.git
+        <div class="section-split-intro">
+          <div>
+            <div class="section-eyebrow">Transparency First</div>
+            <h2>Guarantees vs. Non-Guarantees</h2>
+          </div>
+          <p>
+            Click any subsystem to see exactly what it enforces today — and what it intentionally does <em>not</em> claim to guarantee.
+          </p>
+        </div>
+
+        <div class="assurance-panel">
+          <div class="assurance-rail" role="tablist" aria-label="Subsystems">
+            <button type="button" class="rail-tab active" data-assurance="worktree">
+              <span class="rail-dot"></span>
+              <span>
+                <strong>Worktree Isolation</strong>
+                <small>Per-lane git branches</small>
+              </span>
+            </button>
+            <button type="button" class="rail-tab" data-assurance="profiles">
+              <span class="rail-dot rail-dot-purple"></span>
+              <span>
+                <strong>Env-Folder Separation</strong>
+                <small>Multi-account configs</small>
+              </span>
+            </button>
+            <button type="button" class="rail-tab" data-assurance="storage">
+              <span class="rail-dot rail-dot-green"></span>
+              <span>
+                <strong>History &amp; Quota Radar</strong>
+                <small>Encrypted logs &amp; estimates</small>
+              </span>
+            </button>
+          </div>
+
+          <div id="assuranceDetail" class="assurance-detail">
+            <!-- Populated by app.js (with worktree default below for no-JS fallback) -->
+            <div class="assurance-tier">01 &bull; Worktree Isolation</div>
+            <p class="assurance-summary">
+              When enabled on a git workspace, each lane spawns inside its own worktree directory and branch so parallel agents never overwrite each other&apos;s files.
+            </p>
+            <ul class="assurance-list">
+              <li><span class="mark-yes">&#10003;</span> Separate <code>git worktree</code> directory and branch per lane during pipeline runs.</li>
+              <li><span class="mark-yes">&#10003;</span> Side-by-side diff inspection before any patch touches your main working tree.</li>
+              <li><span class="mark-no">&mdash;</span> Does not prevent an agent from running global OS commands outside its working directory.</li>
+            </ul>
+            <div class="terminology-box">
+              <strong>Honest scope:</strong> File-level git separation — not a filesystem sandbox or virtual machine.
+            </div>
+          </div>
+        </div>
+
+        <div class="boundary-callout">
+          <span class="boundary-symbol">&ne;</span>
+          <p>
+            <strong>Quota Radar &ne; Provider API Telemetry:</strong> Countdowns are local estimates calculated from launches and pre-warm pings inside Agent Orchestrator. Usage outside this app is not tracked here.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layered Architecture Diagram + Exclusion Strip -->
+    <section id="architecture" class="section section-ruled">
+      <div class="container">
+        <div class="section-split-intro">
+          <div>
+            <div class="section-eyebrow">System Design</div>
+            <h2>Layered Desktop Architecture</h2>
+          </div>
+          <p>
+            A hardened Electron boundary separates the React UI from real local PTY processes, git worktrees, and encrypted run history.
+          </p>
+        </div>
+
+        <div class="arch-stack">
+          <div class="arch-layer">
+            <div class="arch-layer-tag">Renderer Process</div>
+            <h3>React 19 UI &amp; xterm.js Cockpit</h3>
+            <p>Runs with <code>sandbox: true</code>, <code>contextIsolation: true</code>, strict CSP, and blocked external navigation.</p>
+          </div>
+
+          <div class="arch-arrow">
+            <span>&#8597; validated <code>contextBridge</code> IPC (<code>electron/ipcValidator.ts</code>)</span>
+          </div>
+
+          <div class="arch-layer arch-layer-core">
+            <div class="arch-layer-tag">Main Process &bull; Orchestrator Core</div>
+            <h3>PipelineEngine &bull; WorktreeManager &bull; ProfileRouter &bull; QuotaManager</h3>
+            <p>Manages marker detection, per-lane timeouts, partial-failure policies, git worktrees, and <code>safeStorage</code>-encrypted run history.</p>
+          </div>
+
+          <div class="arch-arrow">
+            <span>&#8597; <code>node-pty</code> (ConPTY on Windows 10/11) &amp; <code>taskkill /T /F</code></span>
+          </div>
+
+          <div class="arch-layer">
+            <div class="arch-layer-tag">Local CLI Processes</div>
+            <h3>Claude Code &bull; Codex CLI &bull; Gemini CLI &bull; Custom Shells</h3>
+            <p>Executed locally under your user account with per-profile config dirs and optional isolated worktree CWDs.</p>
+          </div>
+        </div>
+
+        <div class="exclusion-strip">
+          <span class="exclusion-icon">&#8856;</span>
+          <p>
+            <strong>Never crosses or stored:</strong> API keys and token-shaped profile inputs are rejected on save; tokens and OS user-home paths are scrubbed from exported logs and Markdown reports.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Developer Handoff Split -->
+    <section id="install" class="section section-ruled">
+      <div class="container">
+        <div class="handoff-grid">
+          <div class="code-card">
+            <div class="code-card-head">
+              <span class="mono-tag">PowerShell / Bash &bull; Windows 10/11</span>
+              <button type="button" class="copy-btn" data-copy="git clone https://github.com/titas-mahato/agent-orchestrator.git&#10;cd agent-orchestrator&#10;pnpm install&#10;pnpm dev">Copy</button>
+            </div>
+            <pre class="code-pre">git clone https://github.com/titas-mahato/agent-orchestrator.git
 cd agent-orchestrator
 pnpm install
 pnpm dev</pre>
+            <p class="card-desc">Requires Node.js &ge; 20 and pnpm &ge; 10. macOS and Linux are currently experimental / untested.</p>
+          </div>
+
+          <div class="cmd-index">
+            <div class="cmd-row">
+              <code>pnpm dev</code>
+              <span>Launch Electron + Vite cockpit locally</span>
+            </div>
+            <div class="cmd-row">
+              <code>pnpm run typecheck</code>
+              <span>Type-check renderer and Electron main process</span>
+            </div>
+            <div class="cmd-row">
+              <code>pnpm test</code>
+              <span>Run Vitest unit &amp; integration suite (20 tests)</span>
+            </div>
+            <div class="cmd-row">
+              <code>pnpm build</code>
+              <span>Compile production renderer &amp; Electron bundles</span>
+            </div>
+            <a class="repo-guide-link" href="https://github.com/titas-mahato/agent-orchestrator/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">
+              Read CONTRIBUTING.md &rarr;
+            </a>
           </div>
         </div>
       </div>
@@ -162,12 +359,9 @@ pnpm dev</pre>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>Agent Orchestrator &bull; MIT License</span>
-      <div class="footer-links">
-        <a href="https://github.com/titas-mahato/agent-orchestrator" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="https://github.com/titas-mahato/agent-orchestrator/blob/main/LIMITATIONS.md" target="_blank" rel="noreferrer">Limitations</a>
-        <a href="https://github.com/titas-mahato/agent-orchestrator/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">Contributing</a>
-      </div>
+      <span><strong>Agent Orchestrator</strong> &bull; Desktop AI CLI Cockpit</span>
+      <span class="footer-meta">Local-only &bull; Encrypted history &bull; Zero telemetry</span>
+      <span>MIT License</span>
     </div>
   </footer>
 
