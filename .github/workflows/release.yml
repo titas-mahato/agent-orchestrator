@@ -33,6 +33,6 @@ jobs:
         run: pnpm build
 
       - name: Package Windows installer
-        run: pnpm dlx electron-builder --win --publish always
+        run: npx --yes electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
